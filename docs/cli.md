@@ -364,7 +364,7 @@ built-in commands.
 **Synopsis:** `omes health [agent|gateway] [--json] [--mode <user|system>]` /
 `omes health ollama [--json] [--profile <name>] [--model <id>]` /
 `omes health agent-runtime [--json] [--profile-home <path>]` /
-`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe]` /
+`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]` /
 `omes health acp [--json] [--profile-home <path>]` /
 `omes health budget [--json] [--profile-home <path>]` /
 `omes health browser-worker [--json] [--worker-id <id>] [--capability-profile <deterministic|ai_assisted>] [--model <id>]`
@@ -427,7 +427,7 @@ omes health ollama --profile structured --model llama3.1
 OMES_OLLAMA_MODEL=llama3.1 omes health ollama
 ```
 
-`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe]`
+`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]`
 (issue [#292](https://github.com/ahliweb/omes/issues/292), via
 [`lib/omes/py/health/inference_endpoint.py`](../lib/omes/py/health/inference_endpoint.py),
 [`endpoint_guard.py`](../lib/omes/py/health/endpoint_guard.py) and
@@ -463,6 +463,10 @@ What it does, in order (each is a layer in the JSON):
 - **active_probe**: `not_applicable` (`active_probe_not_run`) unless the explicit `--active-probe` flag is passed
   (issue [#354](https://github.com/ahliweb/omes/issues/354)); no environment variable can enable it and no prompt is
   sent without it. See "Opt-in active synthetic probe" below.
+- **active_probe_tool_call** / **active_probe_stream**: present **only** when `--active-probe` is combined with
+  `--probe-tool-call` / `--probe-stream` (issue [#354](https://github.com/ahliweb/omes/issues/354)). Without those
+  flags the layers do not exist, so the default and plain `--active-probe` output shapes are unchanged. See
+  "Opt-in tool-call and streaming capability probes" below.
 
 **Opt-in active synthetic probe (`--active-probe`, off by default).** Only after config, policy, network, api,
 model (and, when the server sends a `Date`, freshness) have all passed, the command sends exactly one
@@ -488,8 +492,50 @@ character count and an allowlisted `finish_reason` (`stop|length|tool_calls|cont
   `false`. With the flag, `limits.allowed_probes` also lists `POST /v1/chat/completions` and `limits.active_probe`
   records the bounds.
 
-Not implemented yet (tracked in #354): credentialed (`secret_reference`) endpoints, tool-call and streaming probes,
-and an operator-supplied or per-model fixture. Output without the flag differs from the pre-#354 shape only in the
+**Opt-in tool-call and streaming capability probes (`--probe-tool-call`, `--probe-stream`, off by default).** Each is
+a separate opt-in flag, valid **only together with `--active-probe`** (without it the command exits 2 with a usage
+error; no environment variable can enable either). They are separate flags, rather than part of `--active-probe`,
+because each sends a different fixed request and many endpoints legitimately do not support tools or streaming, so
+`--active-probe` alone keeps its existing meaning and result. They add the layers `active_probe_tool_call` and
+`active_probe_stream` (same `pass|fail|not_applicable|unknown` model, `proves`, `source`, `authority`,
+`checked_at`), appended after `active_probe` and present only when requested. Each requested layer must `pass` for
+`ready`. They run in order (plain probe, tool call, stream) and only after the plain `--active-probe` layer passed:
+if config, policy, network, api, model, freshness or the plain probe did not pass, the requested capability layers are
+`not_applicable` (`skipped_prior_failure`) and no further request is sent. A failing tool-call layer does not stop the
+stream probe once the plain probe passed. Both reuse every safety property of the plain probe: the same vetted
+loopback/private address, pinned connection, no redirects, verified TLS, the `OMES_HEALTH_TIMEOUT` deadline per
+request, the 64 KiB response cap, no credential header, fixed redacted reasons, and no prompt, tool argument or
+streamed text in any output or log. Each request is a constant fixture with no user data or user-supplied URL.
+
+- **Tool call** (`--probe-tool-call`): one `POST <prefix>/v1/chat/completions` with the validated model id, one
+  constant message, **one fixed harmless tool** (`omes_probe_echo`, one string argument restricted to the constant
+  `ok`; nothing is ever executed), `tool_choice` `auto`, `max_tokens` 64, no stream. `pass` only on HTTP 200 whose
+  `choices[0].message.tool_calls` is a bounded non-empty list in which every call has `type` `function`, a non-empty
+  `id`, exactly the name `omes_probe_echo` and `arguments` that is a bounded JSON string equal to an object with only
+  the key `value` set to `ok`. The layer records only the call count and an allowlisted `finish_reason`. Reasons:
+  `tool_call_missing` (no tool call, for example text only), `tool_call_wrong_name`, `tool_call_invalid` (bad shape,
+  id, type or arguments), plus the shared `malformed_json`, `active_probe_invalid_response`, `response_too_large`,
+  `auth_required`, `unsupported_api`, `redirect_not_followed`, `server_error`, `timeout`.
+- **Streaming** (`--probe-stream`): one POST with the validated model id, one constant message, `max_tokens` 8,
+  `stream` true, no tools, `Accept: text/event-stream`. The whole stream is read under the same 64 KiB and deadline
+  caps, so an endless or slow-drip stream ends as `response_too_large` or `timeout`, and at most 256 events are
+  accepted. `pass` only on HTTP 200 with a `text/event-stream` content type, only `data:` events (comment keep-alives
+  are ignored), each non-terminator event a JSON OpenAI-style chunk with an object `choices[0].delta` and text-only
+  `content`, at least one chunk with non-empty text in total, and a final `data: [DONE]` event with nothing after it.
+  The layer records only the chunk count, a bounded character count and an allowlisted `finish_reason`. Reasons:
+  `stream_not_sse` (any other content type, for example a plain JSON completion), `stream_malformed`,
+  `stream_empty` (no data chunks), `stream_truncated` (no `[DONE]` or an unterminated last event), `stream_too_long`,
+  `empty_completion` (chunks but no text), plus the shared status and transport reasons above.
+- **Interpretation is model-dependent.** A passing tool-call layer proves only that this one fixed schema produced a
+  well-formed call of that tool at that moment; a passing stream layer proves only that this one fixed request streamed
+  well-formed chunks ending in `[DONE]`. Neither proves other tools or prompts, argument quality, parallel or
+  multi-turn tool use, long or sustained streams, quality or correctness, and HTTP 200 alone proves nothing. A model
+  that does not emit a tool call on the first turn fails `tool_call_missing`; that is a fact about this fixture, not a
+  verdict on the model. With the flags, `limits.active_probe.tool_call` / `limits.active_probe.stream` record the
+  bounds and `limits.prompt_sent` is `true` once any request was sent.
+
+Not implemented yet (tracked in #354): credentialed (`secret_reference`) endpoints and an operator-supplied or
+per-model fixture. Output without the flag differs from the pre-#354 shape only in the
 `active_probe` layer reason (`active_probe_not_run` replaces `active_probe_not_implemented`).
 
 **A passing result proves** a loopback/private endpoint answered a well-formed model list that contains the
@@ -542,6 +588,7 @@ OMES_INFERENCE_ENDPOINT=http://127.0.0.1:8000 OMES_INFERENCE_MODEL=my-model omes
 omes health inference-endpoint --json --endpoint https://llm.internal:8443 --ca-file /etc/ssl/internal-ca.pem --model my-model | jq -e '.ready'
 omes health --json inference-endpoint   # no endpoint configured: status "not_applicable", ready false, exit 7
 omes health inference-endpoint --active-probe --endpoint http://127.0.0.1:8000 --model my-model   # opt-in: one fixed synthetic chat request
+omes health inference-endpoint --active-probe --probe-tool-call --probe-stream --endpoint http://127.0.0.1:8000 --model my-model   # opt-in: plus fixed tool-call and streaming probes
 ```
 
 `omes health ai-privacy [--json]` (issue
@@ -709,9 +756,29 @@ exposed. `hermes acp --check` is not used because its output format is undocumen
 `session_exposure` is always `unknown`: whether an ACP session is live, or reachable through a bridge
 (some bridges auto-approve `allow_once`), is not observable through any supported Hermes interface.
 
+**Hardening and egress profile** (issue [#357](https://github.com/ahliweb/omes/issues/357), PR
+[#364](https://github.com/ahliweb/omes/pull/364)): the `profile` block reports what the OMES state file
+*records* for `module.hermes-gateway.hardening_profile` (`conservative`, `strict` or `off`) and
+`module.hermes-restricted.network_policy` (`deny_by_default`). It is read-only and runs no extra command;
+no Hermes file is read. These are recorded intent, not live unit state. Each item is `present`,
+`not_present` (hardening recorded `off`) or `unknown` with a bounded reason (`not_recorded`,
+`out_of_range`, `state_file_missing`, `state_unreadable`, `output_too_large`). An absent key or an
+unrecognised value is `unknown`, is not echoed, and is never reported as `ok` or safe. `profile.status` is
+`unknown` when either item is unknown, otherwise `warn` when hardening is recorded off, otherwise `ok` (both items present); unknown
+profile evidence does not change the top-level exit code. Findings: `acp.hardening_profile_present|not_present|unknown`
+and `acp.egress_profile_present|not_present|unknown` (info; `not_present` is `warn` when the ACP tool surface
+includes execution), and `acp.allow_always_discouraged` (info, always: do not choose `allow always` for terminal or
+code-execution prompts; see [hermes-integration.md](hermes-integration.md) section 17.2).
+
+The human (non `--json`) output renders the block as three `[omes]` lines, `profile status`, `hardening profile` and
+`egress profile`; for example `hardening profile  unknown (not_recorded)` or
+`hardening profile  present (strict)`. A missing or unrecognised `profile` is rendered as `unknown`. With `--json`,
+stdout stays the machine-readable document only. Live verification of the hardening and egress unit state is not
+implemented (tracked in [#357](https://github.com/ahliweb/omes/issues/357)); it needs a real host.
+
 Exit codes: 0 status is `ok`/`warn`, 7 status is `unknown`, 2 usage error.
 
-**JSON schema:** `{"check":"acp_posture","status":"ok|warn|unknown","scope":"configured","scope_note":"...","source":"hermes config get --json","profile_home_override":bool,"observed_at":"...","keys":{"platform_toolsets.acp":{"state":"value","value":["..."]}|{"state":"absent"}|{"state":"unknown","reason":"..."},"agent.disabled_toolsets":{...}},"installability":{"state":"installed|not_installed_or_unknown|not_probed","meaning":"..."},"session_exposure":"unknown","findings":[{"id":"...","severity":"info|warn","message":"...","key":"...","value":...}],"reason_codes":["..."]}`
+**JSON schema:** `{"check":"acp_posture","status":"ok|warn|unknown","scope":"configured","scope_note":"...","source":"hermes config get --json","profile_home_override":bool,"observed_at":"...","keys":{"platform_toolsets.acp":{"state":"value","value":["..."]}|{"state":"absent"}|{"state":"unknown","reason":"..."},"agent.disabled_toolsets":{...}},"installability":{"state":"installed|not_installed_or_unknown|not_probed","meaning":"..."},"session_exposure":"unknown","profile":{"status":"ok|warn|unknown","source":"...","absent_means":"unknown","hardening":{"state":"present|not_present","recorded":"conservative|strict|off"}|{"state":"unknown","reason":"..."},"egress":{"state":"present","recorded":"deny_by_default"}|{"state":"unknown","reason":"..."}},"findings":[{"id":"...","severity":"info|warn","message":"...","key":"...","value":...}],"reason_codes":["..."]}`
 
 ```bash
 omes health acp
@@ -834,7 +901,7 @@ exactly the document defined by
 (`state` is one of `ready`, `degraded`, `blocked`, `unsupported`, `unknown`, with stable
 `reason_codes`, a browser version label and a UTC `observed_at`). It reuses the #71 Ollama probe, the
 #80 exposure audit's listener table and the #216 destination classifier, never launches a browser,
-and never reads a cookie, profile or heartbeat content. When it runs **as root** it refuses to execute a browser binary that is not root-owned or is group/world-writable: the result is `blocked` with `BROWSER_BINARY_UNSAFE` (engine and version `unknown`) and `<browser> --version` is not run; non-root runs are unaffected. **Per-job isolation evidence is Not
+and never reads a cookie, profile or heartbeat content. When it runs **as root** it refuses to execute a browser binary that is not root-owned or is group/world-writable: the result is `blocked` with `BROWSER_BINARY_UNSAFE` (engine and version `unknown`) and `<browser> --version` is not run; the same applies to a binary whose immediate parent directory is not root-owned or is group/world-writable (`BROWSER_BINARY_DIR_UNSAFE`); non-root runs are unaffected. **Per-job isolation evidence is Not
 implemented yet (tracked in #298, depends on #276), so the state is never `ready` on a real
 host today.** The tenant, server and worker ids come from `OMES_JOBS_TENANT_ID`, `OMES_JOBS_SERVER_ID`
 and `OMES_BROWSER_WORKER_ID` (or `--worker-id`) and are never invented. **Exit codes:** 0 `ready`; 7
