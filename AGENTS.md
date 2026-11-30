@@ -204,4 +204,7 @@ Repo ini punya knowledge graph di `graphify-out/`. Prosedur lengkap: skill `.cla
 3. **Bila `graphify-out/STATUS.md` ada, graf baru berisi kode saja.** Jalankan `/graphify . --update` sebelum mengandalkannya untuk pertanyaan dokumen, hapus `STATUS.md`, lalu commit hasilnya.
 4. **Perbarui graf setelah menambah, menghapus, atau mengubah substansial berkas**, dalam commit yang sama (`graphify update .` untuk kode, `/graphify . --update` untuk dokumen).
 5. **Jangan edit `graphify-out/` dengan tangan** dan jangan memasang `graphify hook install`.
+6. **Retensi lokal: maksimal dua keadaan.** Graf hanya ada sebagai graf terakhir yang selesai dan proses update yang sedang berjalan; jangan menyimpan salinan atau cadangan lain (`.bak`, `.old`, salinan per tanggal). Bila update gagal, `git restore graphify-out/`. Detail di skill.
 <!-- END:pengetahuan-ringkas -->
+
+In this repository `graphify-out/STATUS.md` records `Mode: lokal-saja`: the code graph is larger than the 10 MB commit limit, so it is built locally with `graphify update .` and never committed (`graph.json` and `GRAPH_REPORT.md` are git-ignored). Items 3 and 4 above therefore apply to the local copy only; do not commit graph output.

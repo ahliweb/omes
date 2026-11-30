@@ -2,7 +2,12 @@
 *.log
 .bats-tmp/
 **/backups/
-.claude/
+# Local Claude Code settings stay untracked; only the repo-local
+# pengetahuan-ringkas agent skill is tracked (issue #413).
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/pengetahuan-ringkas/
 __pycache__/
 *.pyc
 
