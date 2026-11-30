@@ -164,7 +164,7 @@ print(next(j["status"] for j in d["jobs"] if j["name"] == sys.argv[1]))
   [ "$status" -eq 0 ]
   local j
   for j in shellcheck shfmt bats gitleaks yamllint actionlint supply-chain check-links check-contracts \
-    check-architecture check-control-center-data validate-change-fragments sast-rahasia workflow-sync; do
+    check-architecture check-control-center-data check-worker-compat-manifest validate-change-fragments sast-rahasia workflow-sync; do
     [[ "$output" == *"$j"* ]]
   done
   [[ "$output" =~ shfmt[[:space:]]+lint.yml[[:space:]]+fast[[:space:]]+advisory ]]
