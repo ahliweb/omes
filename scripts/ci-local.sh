@@ -18,7 +18,8 @@
 #   scripts/ci-local.sh --install-hook | --uninstall-hook
 #
 # Profiles:
-#   fast (default)  every lint.yml job, plus the runner's own workflow-sync check
+#   fast (default)  every lint.yml job, the keamanan.yml job, plus the runner's own
+#                   workflow-sync check
 #   full            fast + the compatibility.yml jobs (container matrix, slow)
 #   (opt-in only)   graphify-real-smoke and upstream-drift run only via --job
 #
@@ -117,7 +118,7 @@ Runs the CI jobs of .github/workflows/*.yml locally with the same commands and
 the same blocking/advisory semantics. See docs/ci.md section 10.
 
 Options:
-  --profile fast|full   fast (default): lint.yml jobs. full: fast + the
+  --profile fast|full   fast (default): lint.yml + keamanan.yml jobs. full: fast + the
                         compatibility.yml container matrix (slow, needs Docker).
   --with-matrix         alias for --profile full
   --job NAME            run only this job (repeatable, comma-separated lists
@@ -178,6 +179,7 @@ check-contracts|lint.yml|check-contracts|fast|blocking|generic|python3||python3 
 check-architecture|lint.yml|check-architecture|fast|blocking|generic|python3||python3 scripts/check-architecture.py
 check-control-center-data|lint.yml|check-control-center-data|fast|blocking|generic|python3||python3 scripts/generate-control-center-data.py --check
 validate-change-fragments|lint.yml|validate-change-fragments|fast|blocking|generic|none||scripts/release.sh --validate-fragments
+sast-rahasia|keamanan.yml|sast-rahasia|fast|blocking|custom|-||scripts/sast/gitleaks-range.sh + python3 scripts/sast/opengrep-scan.py
 matrix|compatibility.yml|matrix|full|per-image|custom|-||scripts/test-matrix.sh (OMES_MATRIX_IMAGES=<image>)
 real-install-ubuntu-26-04|compatibility.yml|real-install-ubuntu-26-04|full|blocking|custom|-||scripts/test-matrix.sh (images and scenarios from the workflow)
 real-install-ubuntu-24-04|compatibility.yml|real-install-ubuntu-24-04|full|blocking|custom|-||scripts/test-matrix.sh (images and scenarios from the workflow)
@@ -902,6 +904,10 @@ custom_sync_checks() {
     graphify-real-smoke)
       grep -qxF -- 'tests/graphify/real-smoke.sh' <<<"$runs" || sync_error "${name}: compatibility.yml no longer runs tests/graphify/real-smoke.sh"
       ;;
+    sast-rahasia)
+      grep -qxF -- 'scripts/sast/gitleaks-range.sh' <<<"$runs" || sync_error "${name}: keamanan.yml no longer runs scripts/sast/gitleaks-range.sh"
+      grep -qxF -- 'python3 scripts/sast/opengrep-scan.py' <<<"$runs" || sync_error "${name}: keamanan.yml no longer runs python3 scripts/sast/opengrep-scan.py"
+      ;;
   esac
 }
 
@@ -1126,6 +1132,32 @@ job_gitleaks() {
   return "$rc"
 }
 
+# job_sast_rahasia - keamanan.yml (issue #411): the pinned gitleaks range scan and
+# the pinned OpenGrep gate, the same two commands the workflow runs. Both need the
+# network once to fetch their pinned binaries (cached afterwards, SHA256-verified
+# every run). A tool error (exit 2, for example offline) is a SKIP, never a pass;
+# findings (exit 1) fail the job.
+job_sast_rahasia() {
+  local rc_leaks=0 rc_sast=0 cmd
+  for cmd in python3 git curl sha256sum tar; do
+    if ! has_cmd "$cmd"; then
+      job_reason "${cmd} not found in PATH"
+      return "$JOB_SKIP_RC"
+    fi
+  done
+  job_run scripts/sast/gitleaks-range.sh || rc_leaks=$?
+  job_run python3 scripts/sast/opengrep-scan.py || rc_sast=$?
+  if ((rc_leaks == 1 || rc_sast == 1)); then
+    job_reason "secret scan or SAST reported findings (gitleaks exit ${rc_leaks}, opengrep exit ${rc_sast})"
+    return 1
+  fi
+  if ((rc_leaks != 0 || rc_sast != 0)); then
+    job_reason "tool error (gitleaks exit ${rc_leaks}, opengrep exit ${rc_sast}); usually no network to fetch the pinned binaries"
+    return "$JOB_SKIP_RC"
+  fi
+  return 0
+}
+
 job_actionlint() {
   local ref run_ref
   ref="$(grep -oE 'rhysd/actionlint@sha256:[0-9a-f]{64}' "${WORKFLOWS_DIR}/lint.yml" 2>/dev/null | head -n1 || true)"
@@ -1199,6 +1231,7 @@ dispatch_job() {
     workflow-sync) job_workflow_sync ;;
     bats) job_bats ;;
     gitleaks) job_gitleaks ;;
+    sast-rahasia) job_sast_rahasia ;;
     actionlint) job_actionlint ;;
     matrix) job_matrix "$u" ;;
     real-install-*) job_real_install "$idx" ;;
@@ -1458,7 +1491,7 @@ print_list() {
     idx="${U_IDX[$u]}"
     printf '%-32s %-19s %-8s %-9s %s\n' "${U_NAME[$u]}" "${R_WF[$idx]}" "${R_PROFILE[$idx]}" "${U_BLOCK[$u]}" "${R_CMD[$idx]}"
   done
-  printf '\nprofile fast = lint.yml jobs + workflow-sync; full adds compatibility.yml; optin jobs run only with --job.\n'
+  printf '\nprofile fast = lint.yml jobs + keamanan.yml + workflow-sync; full adds compatibility.yml; optin jobs run only with --job.\n'
 }
 
 # ---------------------------------------------------------------------------

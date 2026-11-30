@@ -1,0 +1,19 @@
+rules:
+  - id: forbid-pull-request-target
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      The pull_request_target trigger runs a workflow with the base repository's
+      token and secrets for pull requests from forks or untrusted branches. This
+      repository has no use for it; use pull_request. An exception is an owner
+      decision recorded in docs/ci.md.
+    paths:
+      include:
+        - "*.yml"
+        - "*.yaml"
+    pattern-regex: '(?m)^\s*(?:-\s*)?pull_request_target\s*:|\bon\s*:\s*\[?[^\n#]*\bpull_request_target\b'
+    metadata:
+      category: security
+      cwe: "CWE-94: Improper Control of Generation of Code ('Code Injection')"
+      owner: repository
+      why-local: "Upstream rules flag only pull_request_target workflows that check out PR code; this rule forbids the trigger outright."
