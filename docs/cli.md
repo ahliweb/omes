@@ -717,7 +717,7 @@ no Hermes file is read. These are recorded intent, not live unit state. Each ite
 `not_present` (hardening recorded `off`) or `unknown` with a bounded reason (`not_recorded`,
 `out_of_range`, `state_file_missing`, `state_unreadable`, `output_too_large`). An absent key or an
 unrecognised value is `unknown`, is not echoed, and is never reported as `ok` or safe. `profile.status` is
-`ok` only when both items are present, `warn` when hardening is recorded off, otherwise `unknown`; unknown
+`unknown` when either item is unknown, otherwise `warn` when hardening is recorded off, otherwise `ok` (both items present); unknown
 profile evidence does not change the top-level exit code. Findings: `acp.hardening_profile_present|not_present|unknown`
 and `acp.egress_profile_present|not_present|unknown` (info; `not_present` is `warn` when the ACP tool surface
 includes execution), and `acp.allow_always_discouraged` (info, always: do not choose `allow always` for terminal or
