@@ -683,8 +683,8 @@ Exact behavior and limits:
   agent network's `Internal` flag matches it (for `"allowlist"` the agent network
   must be internal); it does not yet inspect the sidecar or its network. Not
   implemented yet (tracked in [#276](https://github.com/ahliweb/omes/issues/276)):
-  the drift extension for the sidecar, runtime egress probe, doctor/schedule
-  wiring, orphan cleanup, and a matrix job.
+  the drift extension for the sidecar, runtime egress probe, scheduled drift
+  runs, orphan cleanup, and a matrix job.
 - Only the compose backend has this option. The systemd backend's equivalent is
   the opt-in `hermes-restricted` module (`IPAddressDeny=any`).
 - Shim-tested only: the rendered tinyproxy config and compose structure are
