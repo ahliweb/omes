@@ -736,8 +736,8 @@ It compares these fields, each reported as a finding
 | `securityOpt.undeclared` | `no-new-privileges` only; any other entry (for example `label=disable`, `systempaths=unconfined`) is reported | high |
 | `devices` | nothing: the renderer never emits `devices`; each mapping is reported as `host:container:permissions` | high |
 | `ipcMode` | `private` (Docker's default; the empty string older engines report is accepted too) | critical for `host`, high for `container:<id>`, low for any other value such as `shareable` or `none` |
-| `network.internal` | `true` only for `egress: "none"` | high when `none` was declared but the network is not internal; low when the network is stricter than declared |
-| `network.attached` | exactly the plan's `<project>_<network>` | high |
+| `network.internal` | `true` for `egress: "none"` and `egress: "allowlist"` (the agent's own network) | high when an internal network was declared but the network is not internal; low when the network is stricter than declared |
+| `network.attached` | exactly the plan's `<project>_<network>` (agent container only; the allowlist proxy sidecar and its `<network>-egress` network are not inspected) | high |
 | `memory`, `cpus`, `pidsLimit` | `resources.memory`/`cpu`/`pids` | medium |
 | `mounts.dockerSocket` | no mount whose source or destination contains `docker.sock` | critical |
 | `mounts.undeclared`, `mounts.mode[...]`, `mounts.missing` | the plan's bind mounts | high / high or medium / medium |
