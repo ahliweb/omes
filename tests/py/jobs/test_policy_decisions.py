@@ -54,6 +54,20 @@ def _external(request, authority="awcms", decision="allow", **overrides):
     return base
 
 
+def _live_external(request, **overrides):
+    """Like `_external`, but fresh against the real clock: store.submit
+    evaluates with the current time, so fixed timestamps would expire."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    fmt = "%Y-%m-%dT%H:%M:%SZ"
+    ext = _external(request, **overrides)
+    ext["evidence"] = {**ext["evidence"], "observed_at": (now - datetime.timedelta(minutes=1)).strftime(fmt)}
+    ext["expires_at"] = (now + datetime.timedelta(hours=1)).strftime(fmt)
+    for key in ("evidence", "expires_at"):
+        if key in overrides:
+            ext[key] = overrides[key]
+    return ext
+
+
 def _by_policy(envelopes, policy_id):
     return [d for d in envelopes if d["policy_id"] == policy_id][0]
 
@@ -197,28 +211,29 @@ class TestSubmitConsumer(JobsStoreTestBase):
     def test_external_deny_blocks_submit_without_writing(self):
         request = make_request()
         with self.assertRaises(store.PolicyDeniedError) as ctx:
-            store.submit(request, root=self.root, external_decisions=[_external(request, decision="deny")])
+            store.submit(request, root=self.root, external_decisions=[_live_external(request, decision="deny")])
         self.assertEqual(ctx.exception.reason_code, "FAKE_DENY")
         self.assertNoJob()
 
     def test_external_unavailable_stale_and_missing_authority_block_submit(self):
         request = make_request()
-        stale = _external(request)
+        stale = _live_external(request)
         stale["evidence"]["freshness"] = "stale"
         for kwargs in (
-            {"external_decisions": [_external(request, decision="unavailable")]},
+            {"external_decisions": [_live_external(request, decision="unavailable")]},
             {"external_decisions": [stale]},
             {"required_authorities": ("awcms",)},
-            {"external_decisions": [_external(request, tenant_id="tenant-other")]},
+            {"external_decisions": [_live_external(request, tenant_id="tenant-other")]},
         ):
-            with self.assertRaises(store.PolicyUnavailableError, msg=str(sorted(kwargs))):
+            with self.assertRaises(store.PolicyUnavailableError, msg=str(sorted(kwargs))) as ctx:
                 store.submit(request, root=self.root, **kwargs)
+            self.assertNotEqual(ctx.exception.reason_code, "DECISION_EXPIRED", str(sorted(kwargs)))
         self.assertNoJob()
 
     def test_external_allow_and_required_authority_present_accepts(self):
         request = make_request()
         record, replayed = store.submit(
-            request, root=self.root, external_decisions=[_external(request)], required_authorities=("awcms",)
+            request, root=self.root, external_decisions=[_live_external(request)], required_authorities=("awcms",)
         )
         self.assertFalse(replayed)
         self.assertEqual(record["policy"]["composed"]["decision"], "allow")
@@ -227,7 +242,7 @@ class TestSubmitConsumer(JobsStoreTestBase):
     def test_external_approval_required_queues_and_never_approves(self):
         request = make_request(operation="restore", backup_id="bk-1", idempotency_key="idem-restore-1")
         record, _ = store.submit(
-            request, root=self.root, external_decisions=[_external(request, decision="approval_required")]
+            request, root=self.root, external_decisions=[_live_external(request, decision="approval_required")]
         )
         composed = record["policy"]["composed"]
         self.assertEqual(composed["decision"], "approval_required")
@@ -259,7 +274,7 @@ class TestSubmitConsumer(JobsStoreTestBase):
     def test_policy_errors_do_not_echo_request_values(self):
         request = make_request(idempotency_key="idem-secret-value-xyz")
         with self.assertRaises(store.PolicyDeniedError) as ctx:
-            store.submit(request, root=self.root, external_decisions=[_external(request, decision="deny")])
+            store.submit(request, root=self.root, external_decisions=[_live_external(request, decision="deny")])
         self.assertNotIn("idem-secret-value-xyz", str(ctx.exception))
         self.assertNotIn("tenant-acme", str(ctx.exception))
 
