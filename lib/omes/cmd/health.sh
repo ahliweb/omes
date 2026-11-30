@@ -82,10 +82,15 @@ Targets:
             or absent evidence. It never configures Hermes' provider.
             Options: --json  --endpoint <url>  --model <id>
             --scope <loopback|private>  --ca-file <path>  --active-probe
+            [--probe-tool-call] [--probe-stream]
             --active-probe (issue #354; off by default; flag only, no env
             var) sends ONE fixed, non-sensitive chat request (max_tokens 8,
             no credentials) through the same vetted path; a pass proves
             only that fixture, not general model capability.
+            --probe-tool-call / --probe-stream (issue #354; only valid with
+            --active-probe) add one fixed harmless tool-call request and one
+            fixed stream:true request, as extra layers
+            active_probe_tool_call / active_probe_stream.
             (see docs/cli.md and docs/ai-inference-serving-architecture.md)
   acp       Read-only report of the CONFIGURED tool surface of Hermes'
             inbound ACP server (`hermes acp`): platform_toolsets.acp and
@@ -955,10 +960,10 @@ print("[omes]   note: a pass proves the model id is advertised by a policy-compl
 '
 }
 
-# _health_run_inference_endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <s>] [--ca-file <path>] [--active-probe]
+# _health_run_inference_endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <s>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]
 _health_run_inference_endpoint() {
   local -a py_args=()
-  local want_json=0
+  local want_json=0 have_active=0 have_extra=0
   [[ "${OMES_JSON:-0}" == "1" ]] && want_json=1
 
   while [[ $# -gt 0 ]]; do
@@ -968,6 +973,12 @@ _health_run_inference_endpoint() {
         shift
         ;;
       --active-probe)
+        have_active=1
+        py_args+=("$1")
+        shift
+        ;;
+      --probe-tool-call | --probe-stream)
+        have_extra=1
         py_args+=("$1")
         shift
         ;;
@@ -985,6 +996,10 @@ _health_run_inference_endpoint() {
         ;;
     esac
   done
+
+  if [[ "$have_extra" == "1" && "$have_active" != "1" ]]; then
+    omes_die "$OMES_EX_USAGE" "health inference-endpoint: --probe-tool-call and --probe-stream require --active-probe"
+  fi
 
   if ! command -v python3 >/dev/null 2>&1; then
     log_error "health inference-endpoint: python3 not found (required for lib/omes/py/health/inference_endpoint.py)"
@@ -1054,6 +1069,30 @@ for key, entry in d.get("keys", {}).items():
         print("[omes]   %-26s %s %s" % (key, entry.get("state"), entry.get("reason") or ""))
 print("[omes]   %-26s %s" % ("hermes acp installability", (d.get("installability") or {}).get("state")))
 print("[omes]   %-26s %s" % ("session exposure", d.get("session_exposure")))
+# Recorded gateway hardening / egress profile (issue #357). Anything absent,
+# malformed or unrecognised renders as "unknown"; it is never shown as ok or
+# safe, and a raw value is only echoed for the two recorded states below.
+profile = d.get("profile")
+if not isinstance(profile, dict):
+    profile = {}
+pstatus = profile.get("status")
+if pstatus not in ("ok", "warn", "unknown"):
+    pstatus = "unknown"
+print("[omes]   %-26s %s (OMES-recorded intent, not live unit state)" % ("profile status", pstatus))
+for name, label in (("hardening", "hardening profile"), ("egress", "egress profile")):
+    item = profile.get(name)
+    if not isinstance(item, dict):
+        item = {}
+    state = item.get("state")
+    recorded = item.get("recorded")
+    if state in ("present", "not_present") and recorded in ("off", "conservative", "strict", "deny_by_default"):
+        text = "%s (%s)" % ("present" if state == "present" else "not present", recorded)
+    else:
+        reason = item.get("reason")
+        if not (isinstance(reason, str) and reason.replace("_", "").isalnum()):
+            reason = "not_reported"
+        text = "unknown (%s)" % reason
+    print("[omes]   %-26s %s" % (label, text))
 for f in d.get("findings", []):
     print("[omes]   %s %s: %s" % (f.get("severity", "").upper(), f.get("id"), f.get("message")))
 print("[omes]   note: %s" % d.get("scope_note"))
