@@ -10,8 +10,8 @@ hand; to change the subset or the commit, follow
 - License: Commons Clause condition + LGPL 2.1; the upstream `LICENSE` is kept in full next to this file. The Commons Clause withholds the right to *sell* the software; using the rules in this project's own CI is not restricted. Listed in [THIRD_PARTY_NOTICES.md](../../../THIRD_PARTY_NOTICES.md).
 - Copied: every rule file (`*.yaml` and `*.yml`, never the `*.test.*` / `*.fixed.*` fixtures) under these upstream directories, which are the security-relevant subsets for this repository (bash and Python scripts, the browser JavaScript of `ui/control-center`, and GitHub Actions workflows):
   - `bash/curl`, `bash/lang/security`
-  - `python/lang/security`, `python/requests/security`, `python/cryptography`, `python/jwt`, `python/jinja2`, `python/sh`, `python/docker`
+  - `python/lang/security`, `python/requests/security`, `python/cryptography`, `python/jinja2`, `python/sh`, `python/docker`
   - `javascript/browser`, `javascript/lang/security`, `javascript/audit`, `javascript/node-crypto`, `javascript/shelljs`, `javascript/jquery`
   - `yaml/github-actions`
-- Not used: Semgrep Registry rules (`p/...`), the correctness / best-practice / maintainability rule families, and framework rules for frameworks this repository does not use (Django, Flask, Express, ...).
+- Not used: Semgrep Registry rules (`p/...`), the correctness / best-practice / maintainability rule families, framework rules for frameworks this repository does not use (Django, Flask, Express, ...), and `python/jwt` (the repository uses no JWT library, and its rule files embed example credentials that secret scanners report).
 - Rules owned by this repository are in `local/` and are not part of the copy.
