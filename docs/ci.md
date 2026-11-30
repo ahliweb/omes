@@ -2,14 +2,17 @@
 
 > Status: implemented. Describes the CI as it exists in this repository today —
 > `.github/workflows/lint.yml`, `.github/workflows/compatibility.yml`,
-> `.github/workflows/upstream-drift.yml`,
+> `.github/workflows/upstream-drift.yml`, `.github/workflows/keamanan.yml`
+> (the security leg, §11),
 > `.github/dependabot.yml`, `.gitleaks.toml`, `.yamllint.yml`, and the
 > `scripts/lint.sh` / `scripts/check-supply-chain.sh` / `scripts/check-links.py` /
 > `scripts/test-matrix.sh` scripts those workflows call, plus
 > `scripts/ci-local.sh`, which runs every one of those jobs on a developer
 > machine without GitHub Actions and is the **required per-PR check** (§1, §10).
 > The GitHub Actions workflows run **only on manual dispatch** (issue
-> [#312](https://github.com/ahliweb/omes/issues/312)). See
+> [#312](https://github.com/ahliweb/omes/issues/312)), with one exception:
+> `keamanan.yml` runs on every pull request and on `push` to `main` (issue
+> [#411](https://github.com/ahliweb/omes/issues/411), §11). See
 > [docs/security.md](security.md) sections 6-7 for the supply-chain and
 > release-gate *requirements* this CI implements, and
 > [docs/testing.md](testing.md) for how `scripts/test-matrix.sh` maps onto the
@@ -46,6 +49,11 @@
 >
 >   Job names, steps, pinned actions and permissions are unchanged, so a dispatch
 >   produces the same check runs as before.
+> - **Exception: `keamanan.yml` (issue [#411](https://github.com/ahliweb/omes/issues/411)).**
+>   The security leg runs automatically on `pull_request` and on `push` to `main`
+>   (about 1-2 minutes on a GitHub-hosted runner). It is a limited exception to the
+>   manual-only rule above, decided by the owner on 2026-11-30; it does not change
+>   how `lint.yml` and `compatibility.yml` run. See §11.
 > - **Owner action required — not done by this change.** Branch protection's
 >   *required status checks* are a repository setting that lives outside the
 >   repository files; nothing in this repository changes them. Until the repository
@@ -146,6 +154,15 @@ scripts/upstream-drift.py` with no `--update-issue` and no token, prints the dri
 report and never writes to GitHub (§10.2). It is advisory: a blocked inspection
 (no network, API denied) is reported as `skipped`, not as a failure.
 
+### 1.4 `.github/workflows/keamanan.yml`
+
+Triggers: `pull_request`, `push` to `main`, and manual `workflow_dispatch`; no
+`paths` filter. One job, `sast-rahasia`, whose check name is exactly
+**`keamanan / sast-rahasia`**: a pinned gitleaks scan of the commit range and a
+pinned OpenGrep scan that fails only on new `ERROR` findings outside the reviewed
+baseline. The whole leg, its pins, the baseline policy and the owner action of
+making the check required are in §11.
+
 ## 2. Running the checks locally
 
 `scripts/ci-local.sh` (§10) runs all of the checks below with the right blocking
@@ -243,7 +260,7 @@ the pull request's pasted local summary to be `pass` (§10.3).
 **Blocking** (a failing job fails the run): `shellcheck` (at
 `warning` severity), `bats` (`tests/run.sh`, which also runs
 `scripts/release.sh --validate-fragments` — see §9), `gitleaks`, `yamllint`,
-`actionlint`, `supply-chain` (action pinning + unsafe-pipe checks),
+`actionlint`, `sast-rahasia` (the `keamanan.yml` security leg, §11), `supply-chain` (action pinning + unsafe-pipe checks),
 `check-links` (broken link *targets*), `validate-change-fragments`
 (`scripts/release.sh --validate-fragments`, redundant with the check inside
 `bats`/`tests/run.sh` on purpose — it is also its own named job so a
@@ -573,6 +590,7 @@ they run only on demand and never gate anything.
 | `lint.yml` `check-architecture` | `check-architecture` | `python3 scripts/check-architecture.py` | **yes** | fast |
 | `lint.yml` `check-control-center-data` | `check-control-center-data` | `python3 scripts/generate-control-center-data.py --check` | **yes** | fast |
 | `lint.yml` `validate-change-fragments` | `validate-change-fragments` | `scripts/release.sh --validate-fragments` | **yes** | fast |
+| `keamanan.yml` `sast-rahasia` | `sast-rahasia` | `scripts/sast/gitleaks-range.sh` (pinned gitleaks over `origin/main..HEAD`) and `python3 scripts/sast/opengrep-scan.py` (pinned OpenGrep); needs the network once to fetch the pinned binaries, and a tool error (for example offline) is `skipped`, never a pass (§11.5) | **yes** | fast |
 | (none; runner-owned) | `workflow-sync` | the drift guard of §10.8 | **yes** | fast |
 | `compatibility.yml` `matrix` | `matrix:<image>` per `include` row | `scripts/test-matrix.sh` with `OMES_MATRIX_IMAGES=<image>`; image list, tier and `advisory` read from the workflow | tier 1 **yes**; `ubuntu:22.04` (tier 2) advisory | full |
 | `compatibility.yml` `real-install-ubuntu-26-04` | same name | `scripts/test-matrix.sh` with `OMES_MATRIX_IMAGES` and `OMES_MATRIX_SCENARIOS` read from the workflow (`fresh rerun`) | **yes** | full |
@@ -762,7 +780,8 @@ profile, no Docker needed) reads `.github/workflows/*.yml` and fails when:
 - a job's `run:` line differs from the command the runner executes (for example a
   flag added to a workflow command), or a custom job's workflow no longer has the
   structure the runner relies on (gitleaks action, pinned actionlint digest,
-  `scripts/test-matrix.sh` with `OMES_MATRIX_IMAGES`).
+  `scripts/test-matrix.sh` with `OMES_MATRIX_IMAGES`, the two `keamanan.yml`
+  commands of §11).
 
 `tests/unit/ci-local.bats` checks this independently with its own parser and
 exercises each failure mode against modified copies of the workflows. When you add
@@ -798,6 +817,144 @@ once with `git push --no-verify`.
   and any other GitHub-side setting stay with the repository owner (§1).
 - Hardware, a real reboot and a Linux Mint desktop session — those remain in
   `tests/vm/` ([docs/testing.md](testing.md)).
+
+## 11. Security leg (`keamanan.yml`)
+
+Issue [#411](https://github.com/ahliweb/omes/issues/411). The internal
+cross-portfolio standard asks for a CI security leg made of gitleaks, a
+package-manager audit where one applies, and a version- and SHA256-pinned
+OpenGrep with a pinned copy of the opengrep-rules plus local rules, failing only
+on new `ERROR` findings outside a reviewed baseline. CodeQL is not used in any
+form: not as a workflow, not as code scanning default setup, not as a CLI.
+
+**Exception to #312.** Since [#312](https://github.com/ahliweb/omes/issues/312)
+every workflow is manual-only. On 2026-11-30 the owner chose a light PR workflow
+as a limited exception: `keamanan.yml` runs on `pull_request` and on `push` to
+`main`. Nothing else changes: `lint.yml`, `compatibility.yml` and
+`upstream-drift.yml` stay manual, and `scripts/ci-local.sh` remains the
+per-PR check for them (§1, §10).
+
+### 11.1 What the leg does
+
+| Step | Command | Gate |
+|---|---|---|
+| Secret scan | `scripts/sast/gitleaks-range.sh`: pinned gitleaks over the PR range (`base..head`), the pushed range (`before..after`), the tip commit when no range exists, with `.gitleaks.toml` and `--redact` | any finding fails the job |
+| SAST | `python3 scripts/sast/opengrep-scan.py`: pinned OpenGrep over the whole repository with the vendored rules and the baseline | any `ERROR` finding whose fingerprint is not in the baseline fails the job; `WARNING` and `INFO` are printed only |
+
+The workflow uses `permissions: contents: read`, `persist-credentials: false`,
+passes event values to scripts through environment variables, has no
+`pull_request_target`, uploads no SARIF, and has no `paths` filter (a required
+check that is skipped would block merging forever). The existing full-history
+gitleaks job of `lint.yml` (§2.4) is unchanged; the range scan here is the
+per-PR gate and the full-history scan stays a manual or release-time check.
+
+The Bun/npm package audit of the standard **does not apply**: this repository has
+no JavaScript package manifest (`package.json`, lockfile). `ui/control-center/`
+is static, dependency-free JavaScript. If a manifest is ever added, the audit
+joins this leg in the same PR.
+
+### 11.2 Pins
+
+| Component | Pin |
+|---|---|
+| gitleaks | `8.30.1`; `linux_x64` tarball SHA256 `551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb`, `linux_arm64` SHA256 `e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080` (release digests); in `scripts/sast/gitleaks-range.sh`. Downloaded to a file, verified, then extracted and run; never `curl \| bash`. |
+| OpenGrep | `v2.1.0`; `opengrep_linux_x86` SHA256 `d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974`, `opengrep_linux_aarch64` SHA256 `3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092` (release digests); in `scripts/sast/opengrep-scan.py`. A mismatch rejects the binary and fails closed. |
+| opengrep-rules | commit `f1d2b562b414783763fd02a6ed2736eaed622efa`, vendored in `scripts/sast/rules/upstream/` (provenance and licence in `scripts/sast/rules/SOURCE.md` and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)) |
+| `actions/checkout` | v7.0.1, `3d3c42e5aac5ba805825da76410c181273ba90b1` (the same pin as `lint.yml`; the only third-party action) |
+
+Both binaries are cached under `${XDG_CACHE_HOME:-~/.cache}/omes/` and verified
+again on every run.
+
+To change a pin: download the new asset, compare its SHA256 with the digest the
+GitHub release publishes, update the constant (and this table) in the same pull
+request, run `python3 -m unittest tests.py.sast.test_opengrep_scan`, re-run the
+scan, and let the owner review any baseline change (§11.4).
+
+### 11.3 Rules
+
+`scripts/sast/rules/upstream/` is an unmodified copy of the security-relevant
+subsets of opengrep-rules (bash, Python, the browser JavaScript of
+`ui/control-center`, GitHub Actions workflows; the exact directories are in
+`scripts/sast/rules/SOURCE.md`). Correctness, best-practice and maintainability
+families and frameworks this repository does not use are deliberately left out:
+this is a security gate, and a gate that fails on style would be turned off.
+
+`scripts/sast/rules/local/` holds the rules owned by this repository:
+
+| Rule | Why it exists |
+|---|---|
+| `forbid-pull-request-target` | Upstream flags only `pull_request_target` workflows that check out PR code. This repository has no use for the trigger, so it is forbidden outright. |
+| `forbid-pipe-to-shell` | A network download piped into a shell (`curl ... \| bash`) in a `.sh` file or a workflow. `scripts/check-supply-chain.sh` checks tracked shell scripts only; this also covers workflow `run:` blocks. |
+
+To sync the copy again, check out the pinned commit of opengrep-rules, copy the
+listed directories (rule files only, never the `*.test.*` and `*.fixed.*`
+fixtures), and keep `LICENSE` and `SOURCE.md` current. Adding a rule family or
+moving the commit is a reviewed change that needs a fresh baseline review.
+
+### 11.4 Baseline and who approves it
+
+`scripts/sast/baseline.json` lists reviewed `ERROR` findings by fingerprint (a
+SHA256 over the normalized rule id, the path, the whitespace-normalized source
+line and an occurrence index, so line moves and re-indentation do not invalidate
+an entry). Every entry has a mandatory `reason`.
+
+- **The baseline may only shrink without review.** `python3
+  scripts/sast/opengrep-scan.py baseline --prune` drops entries whose finding no
+  longer exists and never adds one.
+- **Adding or editing an entry is a hand edit that the repository owner approves**
+  in the pull request, with the file, line, rule and reason stated. Prefer fixing
+  the finding. An agent must not add an entry to get its own pull request through;
+  the one exception is the adoption baseline of #411, listed in that pull request
+  for the owner's approval.
+- A new `.gitleaks.toml` allowlist entry follows §7 and needs the same approval.
+- The adoption baseline (2026-11-30) has 46 entries: 43
+  `dangerous-subprocess-use-audit`, 1 `dangerous-subprocess-use-tainted-env-args`
+  (Python `subprocess` calls with an argv list and no `shell=True`; flagged because
+  the argv is not a literal) and the `insecure-innerhtml` / `insecure-document-method`
+  pair on one line of `ui/control-center/support.js`. They are listed with
+  file, line and reason in the pull request.
+
+### 11.5 Running it locally
+
+On the owner's work machine every command goes through the local CI wrapper
+(limit 60 seconds, 5 vCPU, §10):
+
+```bash
+ci-lokal --kunci omes-<n> -- scripts/ci-local.sh --job sast-rahasia
+ci-lokal --kunci omes-<n> -- python3 scripts/sast/opengrep-scan.py
+ci-lokal --kunci omes-<n> -- scripts/sast/gitleaks-range.sh
+ci-lokal --kunci omes-<n> -- python3 -m unittest tests.py.sast.test_opengrep_scan
+```
+
+Without `ci-lokal`, run the same commands directly. Exit codes of both scripts: `0`
+pass, `1` findings, `2` tool error (for example the pinned binary could not be
+downloaded). In `scripts/ci-local.sh` a tool error makes the job `skipped`, so
+the run is `incomplete`; it is never reported as a pass (§10.3). The first run
+downloads about 160 MB (OpenGrep) and 7 MB (gitleaks); later runs use the cache.
+
+### 11.6 Limits
+
+- OpenGrep scans the whole working tree on every run; it is not diff-aware, which
+  is why findings are compared by fingerprint with the baseline.
+- gitleaks scans the commit range of the run, not the full history.
+- The leg does not replace the dependency audit that does not apply here (§11.1),
+  and it does not run CodeQL (not allowed).
+
+### 11.7 Owner action: make the check required
+
+Installing the workflow does not block merges by itself. Making the check
+required is a repository setting, an **owner action**; agents do not change
+branch protection, rulesets or code scanning settings, and this change does not.
+After the first green run on a pull request, the owner can add the check to the
+existing protection of `main` (shown for reference; it has not been run):
+
+```bash
+gh api -X POST repos/ahliweb/omes/branches/main/protection/required_status_checks/contexts \
+  -f 'contexts[]=keamanan / sast-rahasia'
+```
+
+If `main` is protected by a ruleset instead, add a `required_status_checks` rule
+with the context `keamanan / sast-rahasia` through the repository settings.
 
 <!-- OMES-MERMAID: docs/ci.md -->
 
