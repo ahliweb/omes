@@ -49,6 +49,7 @@ Grouped index of every document in this repository. See the top-level
 | [browser-transfer-compatibility-matrix.md](browser-transfer-compatibility-matrix.md) | **Research only (#297):** pinned Hermes/Playwright/Playwright MCP/Ollama version matrix with source status, Hermes browser and MCP capability inventory, A/B/C approach comparison with ADR-0017 classification, adapter gap analysis, and a **BLOCKED** local-model benchmark protocol with synthetic fixtures. |
 | [research-ai-assisted-design-evidence-2026-11-28.md](research-ai-assisted-design-evidence-2026-11-28.md) | **Research proposal only (#343):** evidence on AI-assisted design and specification for Control Center handoff and host evidence, a synthetic evidence-projection pilot, and a proposed GitHub Projects coordination mapping. Not an adopted rule; reference verification status is recorded in the document. |
 | [research/independent-intelligence-reference-2026-11-28.md](research/independent-intelligence-reference-2026-11-28.md) | **Research proposal only (#409):** original, vendor-neutral Linux security-intelligence concepts with IP guardrails, an open-source license observation register, a reference register with verification status, and proposed reconciliation with #376 to #382. Adopts no rule or dependency. |
+| [carikbot-conversation-reference.md](carikbot-conversation-reference.md) ([Bahasa Indonesia](carikbot-conversation-reference.id.md)) | **Research proposal only (#401):** CarikBot conversation, menu and form concepts classified DELEGATE/PORT/ADAPT/DEFER/REJECT (ADR-0017) with a dated source register, ownership matrix, worked cases, PII and threat tables, and Gate 9 rollout. OMES is not a chatbot engine or router; Hermes and AWCMS own those. Adopts no rule or dependency. |
 | [security.md](security.md) | The security baseline: least-privilege defaults, Telegram/firewall/update policy, secret handling. |
 | [ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md) | AI data classification, local/private vs cloud-model boundary, model egress rules, RAG/embedding privacy, and governance references. |
 | [ai-inference-serving-architecture.md](ai-inference-serving-architecture.md) | Inference-serving boundary and deployment-readiness blueprint (#291): OMES is not an inference gateway or model router; vLLM and Kubernetes/OpenShift remain deferred. |
@@ -104,7 +105,3 @@ flowchart TD
     Operate --> Design[Design and security]
     Design --> Business[Business]
 ```
-
-## CarikBot conversation architecture reference (research only)
-
-[CarikBot concept evaluation](carikbot-conversation-reference.md) and [Bahasa Indonesia](carikbot-conversation-reference.id.md) document flow/menu/form ideas, current-versus-proposed status, provider boundaries, privacy risks, tests and cross-repository ownership. No chatbot engine or production API is added by this documentation.
