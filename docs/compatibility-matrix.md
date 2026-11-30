@@ -303,11 +303,12 @@ change) on each of the following triggers, whichever comes first:
 
 > Scope (issue #347): OMES is a Python/Bash/systemd host platform plus Hermes Agent
 > integration. It is not an AWCMS Bun app worker, the outbound HTTPS pull-worker
-> transport ([ADR-0027](adr/0027-control-center-pull-worker-transport.md); end-to-end request signing is Not
-> implemented yet, tracked in #362) is unchanged, and no
+> transport ([ADR-0027](adr/0027-control-center-pull-worker-transport.md); the worker signs its requests since #362,
+> Control Center verification is Not implemented yet, tracked in #362) is unchanged, and no
 > OMES Python is rewritten to Bun. This section records what the repository itself pins or
 > declares. A newer upstream release is a **candidate**, never automatically supported on every
-> distro in [section 2](#2-os-matrix). Last reviewed against repository state: 2026-11-10.
+> distro in [section 2](#2-os-matrix). Last reviewed against repository state: 2026-11-30 (main `4124c3f`). Rows that rest on an older
+> research document carry that document's own evidence date in the "Source of the value" column.
 
 ### 9.1 Current status matrix
 
@@ -318,19 +319,19 @@ Where the repository does not pin a value, the cell says so instead of guessing.
 | Component | Supported / pinned in this repo | Source of the value | Status |
 |---|---|---|---|
 | Hermes Agent | `v2026.9.24` (v0.21.5); installer SHA-256 pinned, unmapped baselines fail closed unless an operator digest or explicit unsafe override is set | `HERMES_BASELINE_VERSION` in `lib/omes/versions.sh`; `supported_baseline` of `hermes.agent.reasoning` in `architecture/capabilities.json` | Supported baseline |
-| Ubuntu Server 26.04 / 24.04 (amd64) | Tier 1 | [2.1](#21-server-profile); `.github/workflows/compatibility.yml` matrix | Supported, CI container tested |
+| Ubuntu Server 26.04 / 24.04 (amd64) | Tier 1 | [2.1](#21-server-profile); `.github/workflows/compatibility.yml` matrix | Supported; container-tested by the manual `compatibility.yml` workflow |
 | Ubuntu Server 22.04 (amd64) | Tier 2 | [2.1](#21-server-profile); `.github/workflows/compatibility.yml` | Best effort, advisory CI |
-| Linux Mint 22.x (amd64, desktop) | Tier 1 (desktop) | [2.2](#22-desktop-profile); `linuxmintd/mint22-amd64` image in `scripts/test-matrix.sh` | Supported, CI container tested |
+| Linux Mint 22.x (amd64, desktop) | Tier 1 (desktop) | [2.2](#22-desktop-profile); `linuxmintd/mint22-amd64` image in `scripts/test-matrix.sh` | Supported; container-tested by the manual `compatibility.yml` workflow |
 | Ubuntu Desktop, arm64, other distros | Tier 2 / Tier 3 / Unsupported per [section 2](#2-os-matrix) | [section 2](#2-os-matrix) | As documented |
-| Python (system `python3` per OS) | No minimum version is declared or enforced: no `pyproject.toml`, `requirements*` or `.python-version` exists, and `omes check` only requires `python3` to be present ([5.1](#51-server-profile)). The interpreter version is recorded at runtime as the `python3` component of `omes health versions`. | `docs/compatibility-evidence.md` section 1; `lib/omes/py/provenance/versions.py` | **UNVERIFIED** per OS (the Python shipped by each Ubuntu/Mint release is not stated or tested anywhere in the repo) |
-| Python for Graphify | Graphify `0.9.87` verified in a fresh Python 3.11 venv only (not a statement about system Python) | `docs/graphify.md`; `docs/graphify-privacy.md`; ADR-0025 | Verified for that combination only |
+| Python (system `python3` per OS) | OMES declares no minimum version of its own: no `pyproject.toml`, `requirements*` or `.python-version` exists, and `omes check` only requires `python3` to be present ([5.1](#51-server-profile)). Graphify needs Python 3.10 or newer, which `omes health versions` reports only as a warning (issue #50), never as a gate. The interpreter version is recorded at runtime as the `python3` component. | `docs/compatibility-evidence.md` sections 1 and 4; `lib/omes/py/provenance/versions.py` | **UNVERIFIED** per OS (the Python shipped by each Ubuntu/Mint release is not stated or tested anywhere in the repo) |
+| Python for Graphify | Graphify `0.9.87` verified in a fresh Python 3.11 venv only (not a statement about system Python) | `docs/graphify-privacy.md` (re-verified 2026-10-14); `docs/graphify.md`; ADR-0025 | Verified for that combination only |
 | Bash / systemd | Required by preflight (`systemd` as PID 1, `bash`); no minimum version declared | [5.1](#51-server-profile) | **UNVERIFIED** minimum versions |
 | Bun for OMES UI tooling | No Bun manifest exists in this repo: no `package.json`, `bun.lock` or `.bun-version`. `ui/control-center` and `design/control-center-v3` are static files served with `python3 -m http.server`. | `ui/control-center/README.md`; `design/control-center-v3/README.md` | Not applicable now. If a `dc-runtime` or other Bun manifest is added, its own manifest becomes the source of truth and this row must be updated in that PR |
-| Bun in AWCMS (out of this repo) | Mentioned as "Bun 1.4.4" in design text and "1.3.0 floor" in a closeout note; not pinned or verifiable here | `docs/control-center-ai-ux-contract.md`; `docs/control-center-release-closeout.md` | **UNVERIFIED** from this repo; owned by AWCMS |
-| Playwright SDK / Playwright MCP | Not pinned by OMES or Hermes; releases recorded as candidates only | `docs/browser-transfer-compatibility-matrix.md` section 3 | Candidate, not supported |
-| Chromium used by Hermes | Resolved at Hermes install time | `docs/browser-transfer-compatibility-matrix.md` section 3 | **UNVERIFIED** |
+| Bun in AWCMS (out of this repo) | Mentioned as "Bun v1.4.4" in the Indonesian design text and a "1.3.0 floor" CI job in a closeout note; not pinned or verifiable here | `docs/control-center-ai-ux-contract.id.md` (OM-14); `docs/control-center-release-closeout.md` | **UNVERIFIED** from this repo; owned by AWCMS |
+| Playwright SDK / Playwright MCP | Not pinned by OMES or Hermes; releases recorded as candidates only | `docs/browser-transfer-compatibility-matrix.md` section 3 (sources accessed 2026-10-14) | Candidate, not supported |
+| Chromium used by Hermes | Resolved at Hermes install time | `docs/browser-transfer-compatibility-matrix.md` section 3 (sources accessed 2026-10-14) | **UNVERIFIED** |
 | Docker / container images | CI uses `ubuntu:26.04`, `ubuntu:24.04`, `ubuntu:22.04`, `linuxmintd/mint22-amd64`; Docker client version only recorded at runtime | `.github/workflows/compatibility.yml`; `scripts/test-matrix.sh` | CI images pinned by tag only |
-| Ollama | No pin | `docs/browser-transfer-compatibility-matrix.md` section 3 | **UNVERIFIED** |
+| Ollama | No pin | `docs/browser-transfer-compatibility-matrix.md` section 3 (sources accessed 2026-10-14) | **UNVERIFIED** |
 | GitHub Actions | SHA-pinned; Dependabot `github-actions` ecosystem, weekly | `.github/dependabot.yml`; `docs/ci.md` section 6 | Automated |
 
 The columns "latest available" and "installed" per host are runtime evidence, not repository
