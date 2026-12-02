@@ -1,0 +1,19 @@
+rules:
+  - id: forbid-pipe-to-shell
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      A network download is piped straight into a shell interpreter. Download to
+      a file, verify its SHA256, then run it as a separate step (docs/security.md
+      section 6). scripts/check-supply-chain.sh enforces the same rule for
+      tracked shell scripts; this rule also covers workflow run blocks.
+    paths:
+      include:
+        - "*.sh"
+        - "*.yml"
+        - "*.yaml"
+    pattern-regex: '(?m)(?:^[ \t]*(?:-[ \t]+)?(?:run:[ \t]+)?|[;&][ \t]*)(?:sudo[ \t]+)?(?:curl|wget)\b[^#\n|]*\|[ \t]*(?:sudo[ \t]+(?:-\S+[ \t]+)*)?(?:ba|z|da|k)?sh\b'
+    metadata:
+      category: security
+      cwe: "CWE-494: Download of Code Without Integrity Check"
+      owner: repository

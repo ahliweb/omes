@@ -1,0 +1,54 @@
+name: keamanan
+
+# PR-gating security leg (issue #411): a pinned gitleaks scan of the commit range
+# plus a pinned OpenGrep SAST scan that fails only on new ERROR findings outside
+# the reviewed baseline. No CodeQL, in any form (internal cross-portfolio standard).
+#
+# This is the one workflow that runs automatically. It is a limited exception to
+# the manual-only CI of #312, decided by the owner on 2026-11-30; lint.yml and
+# compatibility.yml stay manual. See docs/ci.md section 11.
+#
+# The check name to require in branch protection is exactly the job name below:
+#   keamanan / sast-rahasia
+# There is deliberately no `paths` filter: a required check that is skipped would
+# block merging forever. There is no SARIF upload to code scanning.
+#
+# The Bun/npm package audit of the standard does not apply: the repository has no
+# JavaScript package manifest (docs/ci.md section 11).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sast-rahasia:
+    name: keamanan / sast-rahasia
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (full history for the commit range)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks (pinned version and SHA256, commit range)
+        # Event values go through env, never into the script text.
+        env:
+          SAST_EVENT: ${{ github.event_name }}
+          SAST_PR_BASE: ${{ github.event.pull_request.base.sha }}
+          SAST_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SAST_BEFORE: ${{ github.event.before }}
+          SAST_AFTER: ${{ github.sha }}
+        run: scripts/sast/gitleaks-range.sh
+
+      - name: OpenGrep (pinned binary and rules, new ERROR findings outside the baseline fail)
+        run: python3 scripts/sast/opengrep-scan.py
