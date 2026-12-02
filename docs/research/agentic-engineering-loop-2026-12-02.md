@@ -1,7 +1,7 @@
 # Agentic Engineering Loop — OMES: orchestration boundary and durable evidence
 
 ## Metadata
-- Version: v0.2.0
+- Version: v0.2.1
 - Last updated: 2026-12-02
 - Changeset: corrected external references against a verification pass, verified internal handoff, reviewer-isolation and runtime-boundary claims against the repository, replaced the baseline SHA, added the change fragment and the docs index entry.
 - Status: research/reference only (proposed); no Gate 9/15 approval, no install or deployment, no change to any rule, contract, code, dependency or CI.
@@ -39,6 +39,10 @@ Evidence class **R**: read in this repository at the baseline above. GitHub issu
 ## Candidate pilot (not run)
 
 Synthetic interruption in an isolated environment, using a fake provider and no real host mutation. Validate pinned refs, worktree isolation, restart and handoff, denial of unapproved egress, duplicate task replay, stale approval and missing evidence. Show that the host is not mutated without an authorized action. Record the actual provider capability observed. No result exists; nothing here claims the scenario passes today.
+
+- Pilot rollback: the pilot is synthetic, in an isolated environment with a fake provider and no real host mutation. Rollback means stopping the pilot run and discarding its artifacts, worktrees and branch. No host state needs to be restored, and no rule, contract or code changes.
+- Pass criteria: every run leaves a handoff note with commit SHA, commands and real exit codes; an independent reviewer finds no skipped gate; unapproved egress is denied and a stale approval is rejected; the host is not mutated without an authorized action; no rule or code change results.
+- Fail criteria: evidence is missing, a gate was bypassed, or a claim has no source. On failure the pilot is stopped, rolled back as above, and the finding recorded on #419.
 
 ## Evidence and decision status
 
@@ -125,5 +129,6 @@ Other frameworks: NIST SSDF v1.1 (secure SDLC), OWASP Top 10 for Agentic Applica
 Documentation-only. Checks run for this revision are listed in the PR description. Reviewer checks: source links, claim labels, confidentiality, metadata, and the docs index entry. Revert this documentation PR if inconsistent. Acceptance: evidence for each proposed pilot before any normative adoption. No runtime changes, migration, deployment or production evidence.
 
 ## Changelog
+- v0.2.1 (2026-12-02): pilot gains rollback and pass/fail criteria (issue acceptance).
 - v0.2.0 (2026-12-02): reference corrections from a verification pass; verified internal claims; new baseline SHA; ISO editions downgraded to reported-by-source; fragment and index entry added.
 - v0.1.0 (2026-12-02): initial non-binding research and pilot proposal.
