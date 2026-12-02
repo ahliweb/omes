@@ -1,0 +1,5 @@
+---
+issue: 411
+type: ci
+---
+Adds the `keamanan` workflow (check `keamanan / sast-rahasia`), the one workflow that runs automatically on `pull_request` and on `push` to `main` (a limited exception to the manual-only CI of #312, decided by the owner on 2026-11-30): a gitleaks scan of the commit range with a pinned, SHA256-verified binary and the existing `.gitleaks.toml`, and a pinned, SHA256-verified OpenGrep scan with a vendored subset of opengrep-rules plus two local rules (`pull_request_target` and download-piped-to-shell are forbidden) that fails only on new ERROR findings outside the reviewed `scripts/sast/baseline.json`. No CodeQL. `scripts/ci-local.sh` gains the matching `sast-rahasia` job (kept in step by `workflow-sync`), and `docs/ci.md` section 11 documents the leg, its pins, the baseline approval rule and the owner action of making the check required; the Bun/npm audit does not apply because the repository has no JavaScript package manifest. The adoption baseline lists 46 existing findings and awaits the owner's approval.
