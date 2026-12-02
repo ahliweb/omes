@@ -1,0 +1,2 @@
+# Vendored third-party rule files are kept byte-identical to upstream (scripts/sast/rules/SOURCE.md).
+scripts/sast/rules/upstream/** -whitespace
