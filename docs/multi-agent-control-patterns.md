@@ -148,9 +148,26 @@ resolution order and the upstream gap in §3.1 are unchanged.
   tier profile is not verified against the pinned Hermes baseline (`v2026.9.24`). The current docs do
   not claim that a coordinator can select a worker tier per task. Until that is verified, tier
   selection is operator configuration.
-- **Upstream request:** a per-task model or role tier (`DELEGATE_UPSTREAM`) is not filed yet (tracked
-  in #355). This document links no upstream issue. When one is filed, add its URL and the date it was
-  checked here and in G8 (§4).
+- **Upstream request: deferred, none filed (checked 2026-12-02).** OMES files no request upstream
+  from this repository. The request stays `DELEGATE_UPSTREAM` and is a follow-up for the owner or
+  the orchestrator, not a documentation deliverable. What was read on 2026-12-02, as public pages
+  and release metadata only (class D, read and not live-tested):
+  - A search of the Hermes issue tracker for per-task model selection found three closed issues and
+    no open one: [hermes-agent#93823](https://github.com/NousResearch/hermes-agent/issues/93823)
+    (closed as not planned, 2026-08-24), [hermes-agent#17685](https://github.com/NousResearch/hermes-agent/issues/17685)
+    (closed as completed, 2026-07-05) and [hermes-agent#20249](https://github.com/NousResearch/hermes-agent/issues/20249)
+    (closed as not planned, 2026-07-12). The reason for each closure was not analysed here, so none
+    of them is cited as the answer to the request.
+  - The Hermes delegation page at the pinned tag `v2026.9.24` (published 2026-09-24) says
+    `delegate_task` has no per-task model parameter. The same page at the release tag `v0.22.5`
+    (published 2026-10-23) and at the latest release `v0.23.6` (published 2026-12-02) documents a
+    `delegation.backend` strategy with model routes and profile routes supplied by an
+    `advanced-delegation` plugin. The `v0.23.6` page also says the default strategy still has no
+    per-task model parameter. The page at `v0.22.4` does not mention `delegation.backend`.
+  - Consequence: the gap in G8 is real at the pinned baseline and is documented as narrowed in newer
+    releases. Whether to move the baseline, and whether any request remains after that, is not
+    decided here (the compatibility review is [#347](https://github.com/ahliweb/omes/issues/347)).
+    The newer behavior is **unverified** for OMES until it is exercised on a real host.
 
 **Conflict keys for parallel side-effecting work**
 
@@ -215,7 +232,7 @@ that tree and may move; the file and symbol names are the stable reference.
 | G5 | No unified policy/capability decision envelope; policy facts are spread across `operation-request.permission`, AI-egress decisions and job approval sets. **Partly closed:** the `policy-decision` envelope contract and a pure composer now exist (§4b). **Still open:** no authority emits the envelope and no job runner, worker or AWCMS flow consumes the composed result. Not implemented yet (tracked in [#274](https://github.com/ahliweb/omes/issues/274)). | `lib/omes/py/jobs/store.py:112-114` (`DESTRUCTIVE_OPERATIONS`, `DEFAULT_AUTO_APPROVE`); `lib/omes/py/privacy/egress_policy.py` (`AI_EGRESS_*`). Now: `contracts/observability/v1/policy-decision.schema.json`, `lib/omes/py/observability/policy_decision.py`; a repository search finds no emitter or caller outside tests and fixtures | [#274](https://github.com/ahliweb/omes/issues/274) |
 | G6 | No token, usage or spend concept; OMES documents that it sets no LLM-spend ceiling. The governance model is now defined (§4.1) and the configured run limits and the gateway unit's host cgroup limit properties are reported (`omes health budget`), but token, spend and cost usage stay unobservable through any supported Hermes interface and are reported as unknown, never zero. No metering or enforcement exists in OMES by design. | `docs/security.md` (non-guarantees list); `lib/omes/py/jobs/entitlement.py:25-32` (`RESOURCE_KEYS` has no budget key); `lib/omes/py/health/budget_posture.py` | [#275](https://github.com/ahliweb/omes/issues/275) |
 | G7 | Partly closed by #276. Originally the compose network was always a plain bridge with `internal: false` and nothing compared declared with running state. Implemented now: `compose.egress` (`"open"` default, unchanged; `"none"` renders `internal: true`) and the read-only `omes agent isolation-drift` command, both shim-tested. The drift check compares `cap_drop`, `no-new-privileges`, read-only rootfs, user, image, limits, mounts and the network `internal` flag, plus the hardening fields the renderer leaves at Docker's default: any `HostConfig.CapAdd`, any `Devices` mapping, a seccomp or AppArmor override or other undeclared `SecurityOpt` entry, a non-private `IpcMode`, and `Privileged`. A missing or unparseable field is `unknown`, never `ok`; the default seccomp and AppArmor profiles cannot be proven active from `docker inspect` and are reported as not declared. The isolation profile matrix is in [docs/agent-deployment.md section 9.7](agent-deployment.md#97-declared-versus-running-isolation-drift-check-issue-276). Still Not implemented yet (tracked in [#276](https://github.com/ahliweb/omes/issues/276)): a per-destination egress allowlist (Docker `internal: true` blocks all external egress and has no allowlist), a runtime egress probe, evidence from a real rootless daemon, cleanup and retention of orphaned compose projects, containers and networks, and wiring drift into `omes agent doctor` or a schedule. | `lib/omes/py/agent/compose.py` (`EGRESS_MODES`, `render_compose_yaml`); `lib/omes/py/agent/isolation_drift.py`; compare opt-in `modules/hermes-restricted/module.sh:467` (`IPAddressDeny=any`) | [#276](https://github.com/ahliweb/omes/issues/276) |
-| G8 | Hermes per-task model selection does not exist upstream at the pinned baseline. The posture check (§3.1) can only report that no delegation model is pinned; the gap itself is unresolved and stays an upstream request, with separate Hermes profiles as the ADAPT workaround. The coordinator tier policy is in §3.1a. The upstream request is Not implemented yet (tracked in [#355](https://github.com/ahliweb/omes/issues/355)): no upstream issue is linked here yet. | Delegation page, quote in §3 | [#270](https://github.com/ahliweb/omes/issues/270), [#355](https://github.com/ahliweb/omes/issues/355) |
+| G8 | Hermes per-task model selection does not exist upstream at the pinned baseline. The posture check (§3.1) can only report that no delegation model is pinned; the gap itself is unresolved and stays an upstream request, with separate Hermes profiles as the ADAPT workaround. The coordinator tier policy is in §3.1a. The upstream request is deferred and not filed (§3.1a, checked 2026-12-02; tracked in [#355](https://github.com/ahliweb/omes/issues/355)): no upstream issue is linked, and newer Hermes releases document per-task routing through a delegation strategy plugin that is unverified for OMES. | Delegation page, quote in §3 | [#270](https://github.com/ahliweb/omes/issues/270), [#355](https://github.com/ahliweb/omes/issues/355) |
 
 ### 4.1 Budget and resource governance model (issue #275)
 
