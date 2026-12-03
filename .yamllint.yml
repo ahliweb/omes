@@ -4,6 +4,12 @@
 # See docs/ci.md for how to add or adjust a rule here.
 extends: default
 
+# Vendored third-party rule files (scripts/sast/rules/SOURCE.md) stay
+# byte-identical to upstream, so their formatting is not ours to lint. The rules
+# this repository owns, scripts/sast/rules/local/, are linted.
+ignore: |
+  scripts/sast/rules/upstream/
+
 rules:
   line-length:
     max: 140
