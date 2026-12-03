@@ -1447,6 +1447,21 @@ def caps(url, tool=True, stream=True, model="demo-model", **kw):
     kw.setdefault("timeout", 3.0)
     return ie.probe(url, model, active_probe=True, probe_tool_call=tool, probe_stream=stream, **kw)
 
+    def test_cli_exit_code_and_output_hygiene(self):
+        marker = "SECRET-CLI-xyz"
+        body = _sse(_delta(marker), _delta("!", "stop"))
+        with Stub(stream_body=body) as stub:
+            proc = self.run_cli("--active-probe", "--probe-tool-call", "--probe-stream", "--endpoint", stub.url, "--model", "demo-model")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn(marker, proc.stdout + proc.stderr)
+        self.assertNotIn(ie.TOOL_PROBE_PROMPT, proc.stdout + proc.stderr)
+        out = json.loads(proc.stdout)
+        self.assertEqual(out["layers"]["active_probe_tool_call"]["status"], "pass")
+        self.assertEqual(out["layers"]["active_probe_stream"]["status"], "pass")
+        bad = self.run_cli("--probe-stream", "--endpoint", "http://127.0.0.1:1")
+        self.assertEqual(bad.returncode, 2)
+        self.assertEqual(bad.stdout, "")
+
 
 class TestCapabilityProbesOffByDefault(unittest.TestCase):
     def test_default_and_plain_active_probe_have_no_extra_layers_or_requests(self):
@@ -1725,21 +1740,3 @@ class TestCapabilityProbesShareTheTransport(unittest.TestCase):
     def test_accept_header_is_restricted(self):
         with self.assertRaises(ValueError):
             pinned_http.request(method="POST", accept="text/html", scheme="http", host="x", host_header="x", port=1, path="/", addresses=[], timeout=1, max_bytes=1)
-
-    def test_cli_exit_code_and_output_hygiene(self):
-        marker = "SECRET-CLI-xyz"
-        body = _sse(_delta(marker), _delta("!", "stop"))
-        with Stub(stream_body=body) as stub:
-            proc = subprocess.run(
-                [sys.executable, SCRIPT, "--active-probe", "--probe-tool-call", "--probe-stream", "--endpoint", stub.url, "--model", "demo-model"],
-                capture_output=True, text=True, env={"PATH": os.environ.get("PATH", "")}, timeout=30,
-            )
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertNotIn(marker, proc.stdout + proc.stderr)
-        self.assertNotIn(ie.TOOL_PROBE_PROMPT, proc.stdout + proc.stderr)
-        out = json.loads(proc.stdout)
-        self.assertEqual(out["layers"]["active_probe_tool_call"]["status"], "pass")
-        self.assertEqual(out["layers"]["active_probe_stream"]["status"], "pass")
-        bad = subprocess.run([sys.executable, SCRIPT, "--probe-stream", "--endpoint", "http://127.0.0.1:1"], capture_output=True, text=True, env={"PATH": os.environ.get("PATH", "")}, timeout=30)
-        self.assertEqual(bad.returncode, 2)
-        self.assertEqual(bad.stdout, "")
