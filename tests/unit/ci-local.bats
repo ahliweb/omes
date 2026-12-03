@@ -164,7 +164,7 @@ print(next(j["status"] for j in d["jobs"] if j["name"] == sys.argv[1]))
   [ "$status" -eq 0 ]
   local j
   for j in shellcheck shfmt bats gitleaks yamllint actionlint supply-chain check-links check-contracts \
-    check-architecture check-control-center-data check-worker-compat-manifest validate-change-fragments workflow-sync; do
+    check-architecture check-control-center-data check-worker-compat-manifest validate-change-fragments sast-rahasia workflow-sync; do
     [[ "$output" == *"$j"* ]]
   done
   [[ "$output" =~ shfmt[[:space:]]+lint.yml[[:space:]]+fast[[:space:]]+advisory ]]
@@ -323,10 +323,12 @@ EOF
   [[ "$output" == *"yamllint: workflow does not run 'scripts/lint.sh yamllint'"* ]]
 }
 
-@test "the workflows are manual-only: workflow_dispatch is the single trigger (issue #312)" {
+@test "the workflows are manual-only, except keamanan.yml (issue #312, exception #411)" {
   run python3 - "${OMES_TEST_ROOT}/.github/workflows" <<'EOF'
 import pathlib, re, sys
 seen = 0
+# keamanan.yml is the one workflow that gates PRs automatically (issue #411).
+EXPECTED = {"keamanan.yml": ["pull_request", "push", "workflow_dispatch"]}
 for wf in sorted(pathlib.Path(sys.argv[1]).glob("*.yml")):
     lines = wf.read_text().splitlines()
     start = next(i for i, l in enumerate(lines) if re.match(r"^on:\s*$", l))
@@ -337,7 +339,7 @@ for wf in sorted(pathlib.Path(sys.argv[1]).glob("*.yml")):
         m = re.match(r"^  ([a-z_]+):", l)
         if m:
             triggers.append(m.group(1))
-    assert triggers == ["workflow_dispatch"], (wf.name, triggers)
+    assert triggers == EXPECTED.get(wf.name, ["workflow_dispatch"]), (wf.name, triggers)
     seen += 1
 assert seen >= 3, seen
 EOF

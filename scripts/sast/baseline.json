@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/cli.py",
+      "fingerprint": "20e4b1d15027241d46b3e39ca6abec46024aa7018850f8412e1969e8cbfaf589",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 198
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/cli.py",
+      "fingerprint": "3d5a95600c5986d0be7fae16e6ab1232426f233261615037d4b46be7907e52ad",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 458
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/cli.py",
+      "fingerprint": "8e809061e68c29c23576fae1da575921b05939d37a758453225d6627cdf4f73e",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 509
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/cli.py",
+      "fingerprint": "b4c82578c382d7c2518ffc8e0d0c8b2f56f9177bd80d0837613491035f62a5fb",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 157
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/compose_health.py",
+      "fingerprint": "b792ef9399c5f2034e42a2a23e0b0b470dbcdd25144b4e4be7577dfbab933d2f",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 85
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/compose_health.py",
+      "fingerprint": "b8cdb67c454f15e2906b041029c84295b10276f21c8020208400f2e2a9e8ff52",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 118
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/compose_preflight.py",
+      "fingerprint": "12a45f8c3ec585bdb7d46006ac31a77c9d43165acfcdaab653c9414fb34d00fe",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 29
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/hardening_bridge.py",
+      "fingerprint": "a220ffe5afde07f0e8d2e51ce67c47eef8745d077b6ad7a9c77ca183c551adce",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 53
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/health.py",
+      "fingerprint": "8ed90d54ec0d7b507b365cc27adb2e4822c778d73c5d387aee4f7a2bebf1b434",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 56
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/provenance.py",
+      "fingerprint": "9ed6bfc283b9adfe02c5eae0acdedbd2ffb1b26d2386f6d92a5974b2cd760efe",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 16
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/agent/runtime_bridge.py",
+      "fingerprint": "effb8854ff958061c11cc017ee7717604c3ab5c275536bc53021cae16b4c3e68",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 52
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/content/telegram.py",
+      "fingerprint": "7d09356fec3effd53d9c45ad73f723803f412c3f0320314f58927fa228c2c1b8",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 136
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/content/telegram.py",
+      "fingerprint": "c8d86e9b31e4d4c4b149afa03303cea4573c646277396a584e028985fd45c0ca",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 191
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/content/worker.py",
+      "fingerprint": "fcc2e35a1818e463543dd07495b6c2f37eb764cb7680502baca3c2b5e20c348e",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 46
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/ai_privacy.py",
+      "fingerprint": "b38c5e644bcdf455dd4f00d65595d7217e960beb9a22ab3c646499a41db4bdf9",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 85
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/browser_worker.py",
+      "fingerprint": "a2b918577cc8ffc8545ef4a075276b5c7a766e23879462bed450b7516b41cf71",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 471
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/exposure.py",
+      "fingerprint": "e28a7363abd52898a8b68097fc40e790fe34f891f5a1bc18ed1bacbd1da096f6",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 83
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/hermes.py",
+      "fingerprint": "09c158784df649848304e38c4a0fa402eb067d5b1d50985c44b73853607b650e",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 72
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/hermes.py",
+      "fingerprint": "26531708f46db118d82914d0847a7b248d4ad6e4f093202b4cf25e0bad959d2e",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 225
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-tainted-env-args",
+      "path": "lib/omes/py/health/hermes.py",
+      "fingerprint": "1b73d15dd5bf4297b7dcce43fee6d984f81bd808f7fc90333ed1928fc95e6c55",
+      "reason": "Adoption baseline 2026-11-30: argv list [script, 'health'] without a shell; the script path may come from the operator-set OMES_TELEGRAM_ALLOWLIST_SCRIPT and the child env is a copy of os.environ plus OMES_HERMES_HOME. Operator-controlled, not remote input; pending owner review.",
+      "line": 226
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/health/hermes_adapter.py",
+      "fingerprint": "7981d93d63bec3e909c5e180374a38a4bd56c5d112195408a67a68aae1954b79",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 46
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/hermesbackup/backup.py",
+      "fingerprint": "1e1f781fe881561b3ad2cb4c04db301025713dfa03a8f121c21fa545bff849a3",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 569
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/hermesbackup/backup.py",
+      "fingerprint": "4419eeb71f885c17ee870ef554f3487e5b91362669b59c35a49a64d9e4df6c50",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 560
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/hermesbackup/backup.py",
+      "fingerprint": "a62656e743f39a92121fcf21ffba367212ff966d20fea669c662f537027d7ee1",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 150
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/hermesbackup/backup.py",
+      "fingerprint": "da747e4c9424fb8f4c50b37ced0cc03ceadc51d9517dd403fcba7607c65ed071",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 136
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/jobs/runner.py",
+      "fingerprint": "83329e82341c589bcc8e4974994d06a077cac66d80d2c684c340a1a01b33c1bc",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 147
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/jobs/worker_signing.py",
+      "fingerprint": "64ae383ca80eacec647c5cab965a712d7a0df5a8f030d21daeffc5c5f627f0a9",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 235
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/jobs/worker_signing.py",
+      "fingerprint": "93c1929e896c83c277785a3cba07ac193197057cd130999c27af7796d71d7c22",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 91
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "lib/omes/py/provenance/versions.py",
+      "fingerprint": "68affa2034c163f1d35c4ea4bbab3cb62a3c0784ca55b833750a472de9f668f9",
+      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
+      "line": 114
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "scripts/sast/opengrep-scan.py",
+      "fingerprint": "19c709118af26ee4ce494d8a71007afd8f5c471bb6884066ec64aab630080c87",
+      "reason": "Adoption baseline 2026-11-30: this PR's own tool launches the pinned OpenGrep binary with a fixed argv list (no shell); the argv is not a literal, which the audit rule flags.",
+      "line": 297
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/agent/test_cli.py",
+      "fingerprint": "94d83412fe13c32a352b4a77653698026fbf76371d12576922c2a0ef1c97586e",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 75
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/agent/test_cli_compose.py",
+      "fingerprint": "adb8e2a9a7e327b19b8a448bc3463fae76d3b7249150772f8666433a4dc63e6d",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 69
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/agent/test_cli_compose.py",
+      "fingerprint": "f9584c95271c9f825011e5b9baa78ece57124a2eeda96ac2d1c183911a48b8d5",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 423
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/agent/test_cli_v2.py",
+      "fingerprint": "f8e58252278b7840e08a45183c4546165aeb8c1727ac1231ea86bbaa1dc12578",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 66
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/agent/test_gateway_lifecycle.py",
+      "fingerprint": "a611900221c8a5c8eb346d5a9149478f4e9d89f14a3445a4cb312de30b99645f",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 65
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/architecture/test_drift.py",
+      "fingerprint": "2b1c81f6be373912509910ba483a64cd950336b0848f55102ef5e7d87728dbca",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 340
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/architecture/test_drift.py",
+      "fingerprint": "7a1885a2965cccd43e16e12d301b7001d5a0ee561af447cd5d2b1d39858e61c1",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 313
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/architecture/test_registry.py",
+      "fingerprint": "d4abd0aae9b8c872f886bc605508f55d563394ea1d0fa0d910ddda36b07ca946",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 176
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/content/test_workers_generic_browser.py",
+      "fingerprint": "9682401cc000628f809901ed14316a4f057c8703fa1062f2b6c73e59b24c2a15",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 20
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/content/test_workers_generic_browser.py",
+      "fingerprint": "d0e8e767271082583558cff204fff7c881e8053ded85e23b2da958fd6e4bde0f",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 147
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/health/test_inference_endpoint.py",
+      "fingerprint": "020e6d8c494d391564b9c778cabc06b3fc3137c4f2290df5839d424a4f6ed660",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 1236
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/health/test_inference_endpoint.py",
+      "fingerprint": "04cbc905bf695e9f5fd01407daad36f642a5d27d1faeffa9fd79697976e9a7ae",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 973
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/health/test_inference_endpoint.py",
+      "fingerprint": "23197f232262509a663f568caa8048a7d59c1f9f76229b1968849f6eb406b404",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 1397
+    },
+    {
+      "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
+      "path": "tests/py/jobs/test_worker_signing.py",
+      "fingerprint": "c61e35b9e296a560fa40f9298b52124ee0d1c15c9cf278f5b1cdef0fafcc54d9",
+      "reason": "Adoption baseline 2026-11-30: test harness subprocess call with an argv list (no shell=True); the argv is built by the test, not from external input.",
+      "line": 418
+    },
+    {
+      "rule": "upstream.javascript.browser.security.insecure-document-method",
+      "path": "ui/control-center/support.js",
+      "fingerprint": "03557c315e38cded7774998b1d4841e667c0e2453cabad8c780ed62b05567219",
+      "reason": "Adoption baseline 2026-11-30: assigns application-authored HTML to the innerHTML of an inert <template> element in the Control Center prototype runtime (ui/control-center/support.js); not user input. Pending owner review.",
+      "line": 470
+    },
+    {
+      "rule": "upstream.javascript.browser.security.insecure-innerhtml",
+      "path": "ui/control-center/support.js",
+      "fingerprint": "89fc66fab9e43c967ba7209ca3a65f01ef5537c3d2fa91223d978e8c23567eb0",
+      "reason": "Adoption baseline 2026-11-30: assigns application-authored HTML to the innerHTML of an inert <template> element in the Control Center prototype runtime (ui/control-center/support.js); not user input. Pending owner review.",
+      "line": 470
+    }
+  ]
+}
