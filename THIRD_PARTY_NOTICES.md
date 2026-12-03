@@ -1,6 +1,7 @@
 # Third-party notices
 
-OMES itself is licensed under the [MIT License](LICENSE). OMES does not
+OMES itself is licensed under the [MIT License](LICENSE). With one
+exception (the vendored SAST rule files recorded in the first table), OMES does not
 vendor (copy into this repository) the source code of any third-party
 project listed below; it either invokes them as external packages/binaries
 installed through the host's package manager or an upstream installer, or
@@ -27,6 +28,9 @@ licenses can change.
 | Linux Mint | https://linuxmint.com | "Linux Mint" and its logo are trademarks of the Linux Mint project. | OMES targets Linux Mint as a supported desktop host OS and invokes `apt` to install packages from Ubuntu/Mint archives. OMES does not redistribute Linux Mint packages and is not affiliated with or endorsed by the Linux Mint project. |
 | Docker Engine / Docker CLI | https://github.com/moby/moby, https://docs.docker.com | Docker Engine and CLI: Apache License 2.0. "Docker" and the Docker logo are trademarks of Docker, Inc. | Invokes (optional). OMES can install Docker from Docker's official apt repository (Ubuntu) or the underlying Ubuntu codename repository (Mint, with an explicit non-parity warning — see [docs/scope.md](docs/scope.md)) and manages the `docker` systemd service. No Docker source is bundled; OMES never adds a user to the `docker` group without the explicit `--allow-docker-group` flag. `omes agent`'s optional rootless Docker Compose isolation backend (issue #96, [docs/agent-deployment.md](docs/agent-deployment.md) §8) additionally invokes the `docker compose` CLI plugin (same license/trademark terms) against a rootless daemon the operator already runs; OMES never installs or requires this backend for the default systemd deployment path. |
 | Telegram Bot API | https://core.telegram.org/bots/api | "Telegram" is a trademark of Telegram FZ-LLC / Telegram Messenger Inc. The Bot API itself is a public HTTP API, not a redistributed library. | References only, via Hermes. When an operator opts into the Hermes Telegram gateway, Hermes Agent (not OMES) communicates with the Telegram Bot API. OMES never stores a Telegram bot token in this repository or in git history. |
+| opengrep-rules | https://github.com/opengrep/opengrep-rules (archived upstream), commit `f1d2b562b414783763fd02a6ed2736eaed622efa` | LGPL 2.1 with the Commons Clause condition (the upstream `LICENSE` is kept in [scripts/sast/rules/LICENSE](scripts/sast/rules/LICENSE)); the Commons Clause withholds the right to sell the software, and this project's own CI use is not restricted. Verified 2026-11-30 from the upstream file at the pinned commit. | Vendored (copied, unmodified) for CI only. A subset of the rule files is stored in `scripts/sast/rules/upstream/` and read by the pinned OpenGrep in the `keamanan` workflow; provenance and the copied directories are in [scripts/sast/rules/SOURCE.md](scripts/sast/rules/SOURCE.md). Not shipped to hosts and not part of the OMES installer. |
+| OpenGrep | https://github.com/opengrep/opengrep, release `v2.1.0` | LGPL 2.1 (upstream project license; not re-verified against the release here) | Invokes in CI only. The `keamanan` workflow and `scripts/ci-local.sh` download the release binary, verify its pinned SHA256, then run it. Nothing is bundled. |
+| gitleaks | https://github.com/gitleaks/gitleaks, release `v8.30.1` | MIT (upstream project license; not re-verified against the release here) | Invokes in CI only. `scripts/sast/gitleaks-range.sh` downloads the pinned release tarball, verifies its SHA256, then runs it. Nothing is bundled. |
 
 ## Additional CLI tooling installed by OMES modules
 

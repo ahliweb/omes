@@ -287,7 +287,7 @@ tcp   LISTEN 0      128    0.0.0.0:11434         0.0.0.0:*     users:(("ollama",
 @test "a leftover per-job profile directory blocks, and its contents are never read or echoed" {
   mkdir -p "${PROFILE_ROOT}/job-old/Default"
   printf 'COOKIE_CANARY_VALUE' >"${PROFILE_ROOT}/job-old/Default/Cookies"
-  touch -d '5 hours ago' "${PROFILE_ROOT}/job-old"
+  touch -d "@$(($(date +%s) - 18000))" "${PROFILE_ROOT}/job-old"
   omes_run_stdout_only "$OMES_BIN" health browser-worker --json
   [ "$status" -eq 7 ]
   assert_contract "$output"
@@ -300,7 +300,7 @@ tcp   LISTEN 0      128    0.0.0.0:11434         0.0.0.0:*     users:(("ollama",
 }
 
 @test "a stale heartbeat degrades, a missing one degrades, an undeclared one is unknown" {
-  touch -d '1 hour ago' "$HEARTBEAT"
+  touch -d "@$(($(date +%s) - 3600))" "$HEARTBEAT"
   omes_run_stdout_only "$OMES_BIN" health browser-worker --json
   [[ "$(json_field "$output" 'd["reason_codes"]')" == *"HEARTBEAT_STALE"* ]]
   rm -f "$HEARTBEAT"
