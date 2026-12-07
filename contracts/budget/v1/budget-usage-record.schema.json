@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/budget/v1/budget-usage-record.schema.json",
+  "title": "budget-usage-record",
+  "description": "One USAGE RECORD against a budget policy (issue #359, ADR-0032 rule 8). OMES does not produce model usage: it has no supported source for it (budget_posture.py reports usage as unknown with source none). A record exists only when an authority that really observed the usage (a provider report, Hermes, or the AWCMS ledger) supplies it, and it always states its `source` and `confidence`. Missing or ambiguous usage is `amount: \"unknown\"` with `confidence: none`, never 0 (an invalid shape is any record that claims a number with no source or no confidence). A retry of the same work carries `retry_of` naming the first attempt's `usage_id`; the evaluator counts one retry chain once, never once per attempt. Identifiers, enums and integers only: no prompt, transcript, command or credential field exists (additionalProperties is false). Timestamps are UTC (`Z`) RFC 3339 strings; the consistency rules the validator subset cannot express (amount/source/confidence agreement, kind/unit agreement) are enforced in lib/omes/py/observability/budget_policy.py.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "usage_id",
+    "policy_id",
+    "tenant_id",
+    "scope",
+    "kind",
+    "unit",
+    "amount",
+    "source",
+    "confidence",
+    "observed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": ["1.0.0"]
+    },
+    "usage_id": {
+      "type": "string",
+      "description": "Producer-unique identifier; the deduplication key. Replaying the same usage_id never adds usage twice.",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "policy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "scope": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["tenant", "worker", "agent_run"]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        }
+      }
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["model_tokens", "model_cost", "turns", "run_seconds", "tool_calls"]
+    },
+    "unit": {
+      "type": "string",
+      "enum": ["token", "usd_micro", "count", "second"]
+    },
+    "amount": {
+      "description": "A non-negative integer when a source observed it, otherwise the string \"unknown\". Never 0 as a stand-in for missing.",
+      "anyOf": [
+        {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        {"type": "string", "enum": ["unknown"]}
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["provider_report", "hermes_report", "awcms_ledger", "operator_entry", "estimate", "none"]
+    },
+    "confidence": {
+      "type": "string",
+      "description": "exact: reported by the source as final. estimated: derived, not final. ambiguous: the source could not say whether this overlaps another record (a retry, a timeout). none: no usage is known.",
+      "enum": ["exact", "estimated", "ambiguous", "none"]
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "retry_of": {
+      "type": "string",
+      "description": "usage_id of the earlier attempt of the same work. The retry chain is counted once.",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0.0",
+  "usage_id": "usage-run-7731-0002",
+  "policy_id": "budget-tenant-acme-0001",
+  "tenant_id": "tenant-acme",
+  "scope": {
+    "kind": "tenant",
+    "id": "tenant-acme"
+  },
+  "kind": "model_tokens",
+  "unit": "token",
+  "amount": "unknown",
+  "source": "none",
+  "confidence": "none",
+  "observed_at": "2026-12-08T10:05:00Z"
+}
