@@ -74,6 +74,7 @@ Grouped index of every document in this repository. See the top-level
 | [control-center-foundation.md](control-center-foundation.md) | OMES-side contract deliverable for the Control Center foundation issue; the web GUI/tenant/RBAC layers are implemented in `ahliweb/awcms`. |
 | [control-center-threat-model.md](control-center-threat-model.md) | Design-stage threat model for the Control Center boundary, ahead of a running implementation. |
 | [coolify-adapter.md](coolify-adapter.md) | The optional Coolify deployment adapter: fake-provider contracts, what is and isn't wired up yet. |
+| [commercial-billing-readiness.md](commercial-billing-readiness.md) | **Proposed design input only (#432):** provider-neutral Duitku and DOKU commercial billing readiness; AWCMS owns billing records, the provider owns payment truth, OMES only runs allowlisted host jobs; provider details unverified; nothing implemented or approved. |
 | [domain-providers.md](domain-providers.md) | Domain registrar/DNS provider abstraction, capabilities, and provider profiles (issues #98-#102). |
 | [web-panel-reference-evaluation.md](web-panel-reference-evaluation.md) | Herman web-panel evaluation: adopted UX patterns, rejected boundaries, fit matrix, security adaptations, and implementation mapping. |
 
