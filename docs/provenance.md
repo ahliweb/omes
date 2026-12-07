@@ -307,7 +307,8 @@ For each published release, OMES generates and verifies a complete, reproducible
 5. **`recovery-evidence.json`**: Rollback, backup/restore, and disaster recovery gate statuses (`PASS`, `FAIL`, `WARN`, `BLOCKED`, `NOT TESTED`).
 6. **`security-checks.json`**: Verifies `gitleaks` secret scan, `scripts/check-supply-chain.sh`, `scripts/check-contracts.py`, and `scripts/check-architecture.py` gate passes.
 7. **`limitations.json`**: Codifies known operational limitations, platform caveats, and staged feature boundaries.
-8. **`SHA256SUMS`**: SHA-256 cryptographic hashes for all evidence bundle files.
+8. **`worker-compatibility-manifest.json`** (issue #352): the release-mode worker compatibility manifest ([docs/worker-compatibility-manifest.md](worker-compatibility-manifest.md)), `integrity.signature_status: checksummed_release_bundle`. It is an entry of `release-manifest.json`, a subject (`sha256`) of `provenance.slsa.json`, and a line of `SHA256SUMS`. No separate signing key is used (owner decision on #352); the verifier fails closed when it is missing, tampered, unlisted, not covered by the SLSA subjects, or disagrees with the bundle's version, tag or commit. A manifest built from `main` is `unsigned`, `channel: unreleased`, and is never accepted into a bundle or by a consumer. Installer URI/sha256 and `verified_builds` remain `not_published`/empty: Not implemented yet (tracked in #352).
+9. **`SHA256SUMS`**: SHA-256 cryptographic hashes for all evidence bundle files.
 
 ### 6.1 Generation and verification CLI
 
