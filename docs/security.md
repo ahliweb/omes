@@ -445,6 +445,65 @@ evidence is **Not implemented yet (tracked in #298, depends on #276)**.
 
 **Not implemented yet (tracked in #362):** Control Center verification of the enrollment proof and of request signatures, nonce replay rejection and clock-skew enforcement on the receiving side, key rotation and revocation, and encrypting the key at rest (the file is protected by mode `0600` and the `0700` directory only; root on the host can read it). A tampered body, a changed path, a reused nonce and a stale timestamp are rejected only by the test fake verifier today.
 
+### 8.12 Linux security intelligence controls (proposed, epic #375)
+
+> **Status: proposed. Not implemented yet (tracked in #377-#385).** This section states the controls and data rules decided by [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision). None of the controls below exists in code today, and no host should be described as protected by them. Boundary and data flow: [docs/architecture.md §20](architecture.md#20-linux-security-intelligence-boundary-proposed-epic-375). Abuse cases and risks: [docs/threat-model.md §5.z3](threat-model.md#5z3-linux-security-intelligence-threat-delta-issue-376-adr-0037).
+
+**The invariant.** The collector, the sanitiser, the Hermes analyst profile and the retrieval service have no database client, credential, query path, volume, socket or network route to an operational database, and no direct read of database files, backups, application content, source code, `.env` or secrets, user files, uploads, HTTP bodies, authorization headers, cookies, session tokens or raw SQL. Database process state and port exposure are observed only from the operating system, with no connection and no credential. The invariant is enforced by identity, filesystem, address-family and socket isolation and verified against effective state, not by instructions. Not implemented yet (tracked in #380).
+
+**Allowed and denied operations (default deny).**
+
+| Allowed, opt-in, read-only | Denied |
+|---|---|
+| OS, kernel and package versions through fixed argv | Connecting to, querying, dumping or inspecting any database, including schema and query plans |
+| Systemd unit states, listening sockets and firewall state read from the OS | Reading database files or sockets, backups, volumes, application workspaces, source, `.env`, uploads |
+| Bounded authentication-failure counts from an approved structured source | Reading HTTP bodies, headers, cookies, query strings, session objects or raw log lines with payloads |
+| Container posture from an approved read-only API | A container-runtime socket with root-equivalent rights; arbitrary `journalctl`, shell, SSH or file traversal |
+| Allowlisted fields of operator-created access metadata (method, status, route template, duration bucket, counters) | Active scanning of third-party systems; automatic firewall or SSH changes without approval |
+| Summaries from an external sensor with provenance (optional) | A model-originated command, mutation or approval; a raw telemetry mirror; sending raw telemetry to a cloud model |
+
+**Privacy design.**
+
+1. Collect the minimum: enums, counters, route templates, duration buckets and pseudonymous identifiers. User-agent strings, referers, usernames and literal paths are not collected by default.
+2. One sanitising path validates, aggregates, pseudonymises and classifies before anything is stored, traced, shown or sent. An event that fails validation is rejected whole; only a bounded reject counter survives. No plaintext quarantine that an AI component can read.
+3. The sanitiser sits in front of the existing egress evaluator (`omes.privacy.egress_policy`) and reuses its 20 pinned `AI_EGRESS_*` reason codes. It is not a second policy engine and adds no reason code without an ADR.
+4. Audit holds bounded metadata, correlation IDs, timestamps, decisions, citations and approvals only: no raw prompts, chain-of-thought or telemetry secrets.
+5. Unknown or stale is never healthy; an unknown classification is treated as RESTRICTED for egress (ADR-0029).
+
+**Data classification.** The classes are the existing ones in [docs/ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md) (PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED). `SECURITY_TELEMETRY` is a domain tag, not a new class.
+
+| Data | Class | Handling |
+|---|---|---|
+| OS and package versions, unit states, port numbers, firewall state, aggregate counters, route templates, duration buckets | INTERNAL | May be stored locally and projected; minimise before any cloud use |
+| **Source IP addresses, usernames and account names, and any identifier that can be linked to a person** (identifying network metadata, **personal data**) | CONFIDENTIAL | Local by default; pseudonymise or truncate before leaving the host; cloud use denied by default; shortest retention |
+| Pseudonymous source identifiers | CONFIDENTIAL until a documented privacy review decides otherwise (owner decision O-2) | A pseudonym that can be linked remains personal data; the key stays on the host |
+| Credentials, tokens, private keys, cookies, authorization headers, session identifiers | RESTRICTED | Never collected; presence in input rejects the event |
+| Database contents, SQL, backups, uploads, source code, `.env`, HTTP bodies, business or health records | Not collectable | Unreachable by design; no class applies because nothing may be read |
+| Findings, detector output, audit records | INTERNAL (CONFIDENTIAL if they carry a pseudonym) | Bounded metadata; evidence references instead of copies |
+| Reference corpus text | PUBLIC, untrusted | Provenance and licence recorded; never an instruction |
+| Model advisory text | INTERNAL, untrusted | Advisory only; stored only as bounded metadata and citations |
+| Unclassified or unknown | RESTRICTED for egress decisions | Rejected or held local until classified |
+
+Identifying network metadata is personal data under data-protection regimes such as Indonesian UU 27/2022. The operator is the data controller and decides lawful basis, purpose and notification duties with legal counsel; OMES does not make that determination and does not hard-code any regulatory deadline.
+
+**Retention.** Security telemetry is not persisted by default. Optional persistence is opt-in, stores sanitised metadata only, reuses the bounded-evidence pattern of `lib/omes/py/privacy/evidence_retention.py` (directory 0700, files 0600, symlink refusal, pruning that fails toward deletion), requires a finite maximum age with no unlimited setting, and keeps identifying network metadata for the shortest period. No raw log mirror, prompts, chain-of-thought or telemetry embeddings are stored. Local security evidence is excluded from every OMES backup class until the owner decides otherwise (O-3). Concrete ceilings are Not implemented yet (tracked in #377, owner decision O-4). AWCMS-side retention is AWCMS's.
+
+| Control | Status |
+|---|---|
+| Closed, versioned telemetry, finding and privacy-evidence schemas with valid and invalid fixtures | Not implemented yet (tracked in #377) |
+| Local fail-closed sanitiser, denied-access tests and zero-forbidden-bytes canary harness | Not implemented yet (tracked in #380) |
+| Opt-in read-only host collector in a dedicated non-root sandbox | Not implemented yet (tracked in #378) |
+| Metadata-only reverse-proxy and application-access adapters | Not implemented yet (tracked in #379) |
+| Deterministic detection rules and optional external sensor adapter | Not implemented yet (tracked in #381) |
+| Constrained Hermes analyst profile and cited retrieval integration | Not implemented yet (tracked in #382) |
+| Evidence-linked findings and typed, approval-gated remediation proposals | Not implemented yet (tracked in #383) |
+| AWCMS security projection and review queue | Not implemented yet (tracked in #384; implemented upstream in `ahliweb/awcms`, not here) |
+| Reproducible evaluation and privacy red-team | Not implemented yet (tracked in #385) |
+| Cross-host telemetry and remote remediation | Blocked: AWCMS verification of signed worker requests is Not implemented yet (tracked in #362); trace continuity tracked in #356 |
+| Authorization record with expiry and revocation | Not implemented yet (tracked in #378, #380) |
+
+Standards mapping (ISO/IEC 27001, 27002, 27005, 27701, 42001; NIST CSF 2.0, SP 800-53 Rev.5, SP 800-61 Rev.3, AI RMF; OWASP LLM and ASVS; MITRE ATT&CK; Indonesian UU 27/2022 and PP 71/2019) is in the ADR. It is **alignment only**: no certification, audit attestation or compliance is claimed, and no mapping means a clause is satisfied.
+
 ## 9. What OMES does NOT claim
 
 To keep security claims honest and bounded to what OMES actually controls:
@@ -465,6 +524,11 @@ To keep security claims honest and bounded to what OMES actually controls:
   `omes health budget` reports the configured Hermes run limits and always reports usage as `unknown`,
   never zero; the governance model (AWCMS policy, Hermes and infrastructure enforcement) is in
   [`docs/multi-agent-control-patterns.md` §4.1](./multi-agent-control-patterns.md#41-budget-and-resource-governance-model-issue-275).
+- OMES does **not** claim to detect, confirm or investigate intrusions. The proposed security
+  intelligence capability ([ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md)) is
+  not implemented, is opt-in when it lands, and would report indications from metadata only. It is not a
+  staffed monitoring or incident-response service, not a SIEM, and it cannot confirm exploitation or data
+  theft without access to content that it is designed never to read.
 - OMES does **not** guarantee protection against a determined operator overriding a documented
   default (e.g., manually adding a user to the `docker` group, disabling the firewall). OMES's
   responsibility ends at making the safe path the default and any deviation explicit, logged,
