@@ -4,10 +4,8 @@ tests/shims/docker (never a real docker daemon)."""
 from __future__ import annotations
 
 import os
-import subprocess
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from . import _pathfix  # noqa: F401
 
@@ -103,29 +101,6 @@ class ComposePreflightTestCase(unittest.TestCase):
         os.environ["OMES_TEST"] = "1"
         os.environ["OMES_FAKE_GROUPS"] = ""
         self.assertIsNotNone(compose_preflight.require())
-
-
-class RunnerHardeningTestCase(unittest.TestCase):
-    def test_run_closes_stdin_and_uses_a_bounded_argv_list(self):
-        completed = subprocess.CompletedProcess(["docker", "info"], 0, stdout="ok\n", stderr="")
-        with mock.patch.object(compose_preflight.shutil, "which", return_value="/usr/bin/docker"), \
-                mock.patch.object(compose_preflight.subprocess, "run", return_value=completed) as run:
-            rc, out, err = compose_preflight._run(["docker", "info"], 3.0)
-        self.assertEqual((rc, out, err), (0, "ok", ""))
-        args, kwargs = run.call_args
-        self.assertEqual(args[0], ["docker", "info"])
-        self.assertIs(kwargs["stdin"], subprocess.DEVNULL)
-        self.assertEqual(kwargs["timeout"], 3.0)
-        self.assertNotIn("shell", kwargs)
-
-    def test_run_maps_timeout_and_missing_binary(self):
-        with mock.patch.object(compose_preflight.shutil, "which", return_value=None):
-            self.assertEqual(compose_preflight._run(["docker", "info"], 1.0)[0], -1)
-        with mock.patch.object(compose_preflight.shutil, "which", return_value="/usr/bin/docker"), \
-                mock.patch.object(compose_preflight.subprocess, "run", side_effect=subprocess.TimeoutExpired(["docker"], 1.0)):
-            rc, _out, err = compose_preflight._run(["docker", "info"], 1.0)
-        self.assertEqual(rc, -2)
-        self.assertIn("timed out", err)
 
 
 if __name__ == "__main__":

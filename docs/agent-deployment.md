@@ -802,7 +802,7 @@ not declare (the `user` default, seccomp, AppArmor); it never makes a result
 When the manifest declares `egress: "allowlist"`, the same `isolation-drift` run also compares the proxy sidecar and
 its egress network with the declaration
 ([`lib/omes/py/agent/egress_sidecar_drift.py`](../lib/omes/py/agent/egress_sidecar_drift.py)). It adds exactly two more
-fixed-argv, timeout-bounded, read-only commands (stdin closed, never a shell string, never a restart, never `sudo`):
+fixed-argv, timeout-bounded, read-only commands (never a shell string, never a restart, never `sudo`):
 
 ```text
 docker inspect --type container <sidecar container name>
@@ -892,7 +892,7 @@ omes agent cleanup apply [--retention-days N] [--include-running] [--dry-run] [-
 ```
 
 Implemented in [`lib/omes/py/agent/cleanup.py`](../lib/omes/py/agent/cleanup.py). `check` is strictly read-only (fixed
-argv `docker ps -a --filter label=...` and `docker inspect`, stdin closed, bounded timeout, plus filesystem `lstat`
+argv `docker ps -a --filter label=...` and `docker inspect`, bounded timeout, plus filesystem `lstat`
 and `scandir`). `apply` is explicit and opt-in; nothing runs it on a schedule or from `omes agent doctor`. Authority:
 OMES/OS host and container lifecycle hygiene. Hermes sessions, memory and worktrees are Hermes-owned and are never
 inspected or removed here.

@@ -1,16 +1,18 @@
 """tests/py/agent/test_cli_cleanup.py - end-to-end `omes agent cleanup` CLI
-tests (issue #276), driven through subprocess against tests/shims/docker.
+tests (issue #276), driven in-process against tests/shims/docker.
 No real docker daemon is contacted and nothing real is stopped or removed.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import time
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,6 +20,7 @@ from unittest import mock
 from . import _pathfix  # noqa: F401
 
 from agent import cleanup as cleanup_mod  # noqa: E402
+from agent import cli  # noqa: E402
 from agent import compose as compose_mod  # noqa: E402
 
 OMES_ROOT = Path(_pathfix.OMES_ROOT)
@@ -68,10 +71,19 @@ class CleanupCliTestCase(unittest.TestCase):
         shutil.rmtree(self._tmp, ignore_errors=True)
 
     def _run(self, *args, env=None):
-        return subprocess.run(
-            [sys.executable, "-m", "agent.cli", *args], cwd=str(OMES_ROOT), env=env or self.env,
-            capture_output=True, text=True, timeout=60, check=False, stdin=subprocess.DEVNULL,
-        )
+        """Runs the CLI entry function in-process with the given environment
+        (the docker shim is still reached through PATH), a non-tty stdin and
+        captured stdout/stderr; returns an object with returncode/stdout/stderr."""
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        with mock.patch.dict(os.environ, env or self.env, clear=True), \
+                mock.patch.object(sys, "stdin", io.StringIO("")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(list(args))
+            except SystemExit as exc:  # argparse usage errors
+                code = exc.code if isinstance(exc.code, int) else 1
+        return types.SimpleNamespace(returncode=code, stdout=out.getvalue(), stderr=err.getvalue())
 
     def _orphan(self, n=1, age_days=40, status="exited"):
         cid = f"{n:064x}"
