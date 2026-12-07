@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import audit, correlation, identity, store
 
@@ -170,9 +170,25 @@ def _reject_option_like_argv(argv: list[str]) -> None:
             raise UnsafeArgvError(f"argv element {element!r} looks like a CLI option; refusing to execute")
 
 
-def _spawn_and_wait(full_argv: list[str], timeout: float) -> "subprocess.CompletedProcess[str]":
+class _SpawnTimeout(Exception):
+    """The child exceeded its deadline; carries whatever output it produced."""
+
+    def __init__(self, stdout: str | None, stderr: str | None) -> None:
+        super().__init__("operation timed out")
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+class _SpawnResult(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def _spawn_and_wait(full_argv: list[str], timeout: float) -> _SpawnResult:
     """Equivalent of `subprocess.run(..., capture_output=True, text=True,
-    timeout=timeout, check=False)` that also honours a cancellation request
+    timeout=timeout, check=False)` (raising `_SpawnTimeout` instead of
+    `subprocess.TimeoutExpired`) that also honours a cancellation request
     (issue #395): on request it sends SIGTERM to its own child, then SIGKILL to
     that same child after CHILD_TERM_GRACE_SECONDS. Only `proc` (spawned here
     and still unreaped, so its pid cannot have been reused) is ever signalled."""
@@ -203,7 +219,7 @@ def _spawn_and_wait(full_argv: list[str], timeout: float) -> "subprocess.Complet
             if remaining <= 0:
                 proc.kill()
                 stdout, stderr = proc.communicate()
-                raise subprocess.TimeoutExpired(full_argv, timeout, output=stdout, stderr=stderr)
+                raise _SpawnTimeout(stdout, stderr)
             try:
                 stdout, stderr = proc.communicate(timeout=min(_WAIT_POLL_SECONDS, remaining))
                 break
@@ -214,7 +230,7 @@ def _spawn_and_wait(full_argv: list[str], timeout: float) -> "subprocess.Complet
             proc.kill()
             proc.communicate()
         raise
-    return subprocess.CompletedProcess(full_argv, proc.returncode, stdout, stderr)
+    return _SpawnResult(proc.returncode, stdout, stderr)
 
 
 def _run_argv(argv: list[str]) -> dict[str, Any]:
@@ -232,7 +248,7 @@ def _run_argv(argv: list[str]) -> dict[str, Any]:
     started = time.monotonic()
     try:
         completed = _spawn_and_wait(full_argv, _timeout_seconds())
-    except subprocess.TimeoutExpired as exc:
+    except _SpawnTimeout as exc:
         return {
             "ok": False,
             "timed_out": True,
