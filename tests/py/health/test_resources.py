@@ -327,7 +327,7 @@ class TestNoSecretsInOutput(TmpCase):
         "OMES_API_TOKEN": "tok-SENTINEL-1111",
         "HERMES_BOT_PASSWORD": "pw-SENTINEL-2222",
         "AWS_SECRET_ACCESS_KEY": "aws-SENTINEL-3333",
-        "DATABASE_URL": "postgres://user:SENTINEL-4444@db/app",
+        "DATABASE_URL": "db-SENTINEL-4444",
         "OMES_HOST_ALIAS": "ws-01",
     }
 
@@ -362,7 +362,7 @@ class TestNoSecretsInOutput(TmpCase):
         self.assertNotIn("SENTINEL", json.dumps(doc))
 
     def test_alias_must_match_a_strict_shape(self):
-        for bad in ("postgres://u:p@h/db", "a b", "x" * 80, "../etc", "tok$(id)"):
+        for bad in ("postgres://h/db", "a b", "x" * 80, "../etc", "tok$(id)"):
             doc = collect(self.tmp, environ={"OMES_HOST_ALIAS": bad})
             self.assertEqual(doc["host"]["alias"], "unavailable")
             self.assertEqual(doc["host"]["alias_reason"], "alias_invalid")

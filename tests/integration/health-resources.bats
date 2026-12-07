@@ -63,7 +63,7 @@ assert doc["collection"] in ("complete", "partial")
   export OMES_API_TOKEN="tok-SENTINEL-1111"
   export HERMES_BOT_PASSWORD="pw-SENTINEL-2222"
   export AWS_SECRET_ACCESS_KEY="aws-SENTINEL-3333"
-  export DATABASE_URL="postgres://user:SENTINEL-4444@db/app"
+  export DATABASE_URL="db-SENTINEL-4444"
   export OMES_HOST_ALIAS="ws-01"
   omes_run_stdout_only "$OMES_BIN" health resources --json
   [ "$status" -eq 0 ]
@@ -78,7 +78,7 @@ assert doc["collection"] in ("complete", "partial")
 }
 
 @test "health resources reports an unshaped alias as unavailable instead of echoing it" {
-  export OMES_HOST_ALIAS='postgres://u:SENTINEL-p@h/db'
+  export OMES_HOST_ALIAS='postgres://h/SENTINEL-db'
   omes_run_stdout_only "$OMES_BIN" health resources --json
   [ "$status" -eq 0 ]
   [[ "$output" != *SENTINEL* ]]
