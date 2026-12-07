@@ -1,6 +1,10 @@
 # Paperclip business-agent organization: reference evaluation
-Version: v1.0.0 | Last updated: 2026-12-05 | Changeset: reference-only evaluation, source and admission tests.
-Owning research issue #430; main baseline 01ffa4e0abe8ec46a01bc2295ecd8740241c4764. No amendment of ADR-0017/0029/0032, #247 or existing execution ownership. Independent reference, no affiliation.
+## Metadata
+- Version: v1.0.0
+- Last updated: 2026-12-05
+- Changeset: reference-only evaluation, source and admission tests (no results; all tests NOT_RUN).
+- Status: research proposal; not an accepted ADR, implementation or gate approval.
+- Tracking: [#430](https://github.com/ahliweb/omes/issues/430) (open). Main baseline 01ffa4e0abe8ec46a01bc2295ecd8740241c4764. No amendment of ADR-0017/0029/0032, #247 or existing execution ownership. Independent reference, no affiliation.
 
 ## Disposition
 | Pattern | Disposition | Existing owner / backlog |
