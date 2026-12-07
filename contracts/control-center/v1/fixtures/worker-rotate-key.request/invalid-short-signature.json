@@ -1,0 +1,14 @@
+{
+  "tenant_id": "tenant-acme",
+  "server_id": "srv-prod-01",
+  "worker_id": "wrk-srv-prod-01-001",
+  "old_key_id": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+  "new_public_key": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ=",
+  "public_key_algorithm": "ed25519",
+  "idempotency_key": "idem_rotate_000000000001",
+  "correlation_id": "corr_000000000001",
+  "nonce": "nonce_0123456789abcdef0123456789abcdef",
+  "timestamp": "2026-12-08T10:00:00Z",
+  "old_key_signature": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+  "new_key_signature": "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ=="
+}

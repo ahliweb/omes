@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/control-center/v1/worker-revoke-key.request.schema.json",
+  "title": "worker-revoke-key.request",
+  "description": "Notice that an OMES host revoked its worker key locally, sent to POST /api/v1/worker/revoke-key (ADR-0027, issue #362). The host is already revoked when it sends this: the notice only lets the Control Center stop trusting the key. It carries no X-OMES-* headers; key_signature is made by the key being revoked over the UTF-8 OMES-WORKER-REVOKE-V1 string (worker_id, tenant_id, server_id, key_id, reason, idempotency_key, correlation_id, nonce, timestamp, newline separated; see contracts/README.md). It is resent with the same idempotency_key until the host sees a confirmation. Control Center verification is Not implemented yet (tracked in #362).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "server_id",
+    "worker_id",
+    "key_id",
+    "public_key_algorithm",
+    "reason",
+    "idempotency_key",
+    "correlation_id",
+    "nonce",
+    "timestamp",
+    "key_signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "worker_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Identifier of the revoked key: the base64 of the raw 32-byte Ed25519 public key."
+    },
+    "public_key_algorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "enum": [
+        "operator_requested",
+        "suspected_compromise",
+        "decommission"
+      ]
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$",
+      "description": "Stable across every resend of one revocation."
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Per attempt; evidence only."
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{16,128}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "key_signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{86}==$",
+      "description": "Base64 of the raw 64-byte Ed25519 signature over the OMES-WORKER-REVOKE-V1 string made with the key key_id names."
+    }
+  }
+}

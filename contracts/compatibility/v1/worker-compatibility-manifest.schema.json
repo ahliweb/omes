@@ -55,7 +55,7 @@
         "operations": {
           "type": "array",
           "minItems": 4,
-          "items": { "type": "string", "enum": ["enroll", "poll", "result", "heartbeat"] }
+          "items": { "type": "string", "enum": ["enroll", "poll", "result", "heartbeat", "rotate_key", "revoke_key"] }
         },
         "request_signing": {
           "type": "string",

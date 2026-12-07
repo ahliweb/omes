@@ -12,6 +12,9 @@ Guarantees:
     previous pair is restored, or the worker fails closed with a re-enroll message (never a silent mismatch).
   - Every poll, result and heartbeat request carries X-OMES-Worker-Id/Timestamp/Nonce/Signature
     headers (see worker_signing.py). AWCMS-side verification is Not implemented yet (tracked in #362).
+  - Key rotation and local revocation (`omes worker rotate-key|revoke-key`, worker_keys.py): the new key
+    replaces the old one only after the Control Center's success response is verified, an unknown outcome
+    keeps both keys, and a key revoked on this host signs nothing more.
   - No arbitrary shell, eval, or unvetted command execution (dispatches exclusively via jobs.runner).
   - Strict tenant and server scope validation (rejects mismatched requests).
   - Zero raw secrets in results, logs, or telemetry.
@@ -56,6 +59,15 @@ class WorkerError(Exception):
 
 class EnrollmentError(WorkerError):
     pass
+
+
+class HttpStatusError(WorkerError):
+    """The server answered with an HTTP error status. `status_code` lets a caller tell a definite refusal
+    (most 4xx) from an unknown outcome (5xx, 408, 429) without parsing the message."""
+
+    def __init__(self, message: str, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class ScopeMismatchError(WorkerError):
@@ -164,6 +176,19 @@ def _recover_interrupted_update(state_dir: Path | None = None) -> None:
     raise InconsistentCredentialsError(INCONSISTENT_CREDENTIALS_MESSAGE)
 
 
+def _drop_stale_revocation_marker(public_key: str, state_dir: Path | None = None) -> None:
+    """A revocation marker names the key it revoked. After a re-enrollment installed a different key, a
+    marker left by a crash must not keep the new key from signing; a marker that cannot be read or that
+    names the active key is kept (fail closed)."""
+    marker = signing.revoked_marker_path(_worker_dir(state_dir) / signing.KEY_FILE_NAME)
+    try:
+        revoked_key_id = json.loads(marker.read_text(encoding="utf-8")).get("key_id")
+    except (OSError, ValueError, AttributeError):
+        return
+    if isinstance(revoked_key_id, str) and revoked_key_id != public_key:
+        marker.unlink(missing_ok=True)
+
+
 def load_credentials(state_dir: Path | None = None) -> WorkerCredentials | None:
     _recover_interrupted_update(state_dir)
     p = _credentials_path(state_dir)
@@ -171,11 +196,13 @@ def load_credentials(state_dir: Path | None = None) -> WorkerCredentials | None:
         return None
     try:
         data = json.loads(p.read_text(encoding="utf-8"))
-        return WorkerCredentials.from_dict(data, _worker_dir(state_dir))
+        creds = WorkerCredentials.from_dict(data, _worker_dir(state_dir))
     except LegacyCredentialsError:
         raise
     except Exception:
         return None
+    _drop_stale_revocation_marker(creds.public_key, state_dir)
+    return creds
 
 
 def _fsync_dir(path: Path) -> None:
@@ -296,7 +323,7 @@ class HttpClient:
                 return json.loads(body)
         except urllib.error.HTTPError as exc:
             err_body = exc.read().decode("utf-8")
-            raise WorkerError(f"HTTP {exc.code} from {url}: {err_body}") from exc
+            raise HttpStatusError(f"HTTP {exc.code} from {url}: {err_body}", exc.code) from exc
         except Exception as exc:
             raise WorkerError(f"Request to {url} failed: {exc}") from exc
 
@@ -404,6 +431,10 @@ def _finish_enrollment(
         enrolled_at=resp_data.get("enrolled_at", _now_iso()),
     )
     _install_key_and_credentials(creds, key_pending, key_final, state_dir)
+    # A new enrollment is a new identity: a revocation of the old key and a pending rotation of it are over.
+    from . import worker_keys  # lazy: worker_keys imports this module
+
+    worker_keys.reset_key_lifecycle(state_dir)
     return creds
 
 
@@ -415,6 +446,7 @@ _REENROLL_HINT = (
 
 def _install_key_and_credentials(
     creds: WorkerCredentials, key_pending: Path, key_final: Path, state_dir: Path | None,
+    keep_pending: bool = False,
 ) -> None:
     """Replace the key file and credentials.json as one recoverable step.
 
@@ -423,6 +455,10 @@ def _install_key_and_credentials(
     rolled back to the previous pair; if even the rollback fails the worker is left with no usable key and
     no credentials (fail closed) and the error says to re-enroll. A crash between (2) and (3) is settled by
     `_recover_interrupted_update` the next time credentials are loaded.
+
+    `keep_pending=True` (key rotation, where the Control Center already holds the new key) installs the new key
+    through a hard link and leaves `key_pending` in place until the whole step succeeded, so a failed rollback
+    never destroys the only copy of the new key and the switch can be rolled forward later.
     """
     prev = _prev_key_path(state_dir)
     had_previous = key_final.exists() or key_final.is_symlink()
@@ -436,7 +472,13 @@ def _install_key_and_credentials(
                 "the previous key and credentials are unchanged"
             ) from exc
     try:
-        os.replace(key_pending, key_final)
+        if keep_pending:
+            staged = key_final.with_name(key_final.name + ".stage")
+            staged.unlink(missing_ok=True)
+            os.link(key_pending, staged)
+            os.replace(staged, key_final)
+        else:
+            os.replace(key_pending, key_final)
         save_credentials(creds, state_dir)
     except Exception as exc:
         try:
@@ -462,6 +504,8 @@ def _install_key_and_credentials(
             f"Center and this host may disagree about the key: {_REENROLL_HINT}"
         ) from exc
     prev.unlink(missing_ok=True)
+    if keep_pending:
+        key_pending.unlink(missing_ok=True)
     _fsync_dir(key_final.parent)
 
 
@@ -790,6 +834,24 @@ def main(argv: list[str] | None = None) -> int:
     # status
     subparsers.add_parser("status", help="Show worker status and credentials summary.")
 
+    # rotate-key
+    rotate_parser = subparsers.add_parser(
+        "rotate-key", help="Replace the worker Ed25519 key (switches only after the Control Center confirms).")
+    rotate_parser.add_argument("--json", action="store_true", help="Print exactly one JSON object on stdout.")
+    rotate_parser.add_argument("--dry-run", action="store_true", help="Preflight only: no key, no file, no request.")
+
+    # revoke-key
+    revoke_parser = subparsers.add_parser(
+        "revoke-key", help="Revoke the worker key on this host (re-enrollment required) and tell the Control Center.")
+    revoke_parser.add_argument("--json", action="store_true", help="Print exactly one JSON object on stdout.")
+    revoke_parser.add_argument("--dry-run", action="store_true", help="Show what would happen; change nothing.")
+    revoke_parser.add_argument(
+        "--reason", default="operator_requested",
+        choices=["operator_requested", "suspected_compromise", "decommission"],
+        help="Recorded reason (closed vocabulary).")
+    revoke_parser.add_argument(
+        "--no-notify", action="store_true", help="Revoke locally only; do not contact the Control Center.")
+
     args = parser.parse_args(argv)
 
     if args.subcommand == "enroll":
@@ -806,9 +868,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[omes-worker] ERROR: Enrollment failed: {exc}", file=sys.stderr)
             return 1
 
+    if args.subcommand in ("rotate-key", "revoke-key"):
+        from . import worker_keys  # lazy: worker_keys imports this module
+
+        return worker_keys.run_cli(args)
+
     try:
+        from . import worker_keys  # lazy: worker_keys imports this module
+
+        worker_keys.settle_pending_switch()  # finish a switch the Control Center already confirmed
         creds = load_credentials()
-    except (LegacyCredentialsError, InconsistentCredentialsError) as exc:
+    except (LegacyCredentialsError, InconsistentCredentialsError, WorkerError) as exc:
         print(f"[omes-worker] ERROR: {exc}", file=sys.stderr)
         return 1
     if not creds:
@@ -823,6 +893,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  Endpoint:  {creds.control_center_endpoint}")
         print(f"  Enrolled:  {creds.enrolled_at}")
         print(f"  Key:       {creds.public_key_algorithm} (public key {creds.public_key})")
+        if signing.revoked_marker_path(creds.private_key_path).exists():
+            print("  Revoked:   yes (this host no longer signs; re-enroll with 'omes worker enroll')")
         return 0
 
     if args.subcommand == "heartbeat":

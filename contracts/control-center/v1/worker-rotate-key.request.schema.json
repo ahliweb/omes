@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/control-center/v1/worker-rotate-key.request.schema.json",
+  "title": "worker-rotate-key.request",
+  "description": "Key rotation request from an enrolled OMES host pull-worker to POST /api/v1/worker/rotate-key (ADR-0027, issue #362). It carries no X-OMES-* headers: its authentication is the two body signatures, both over the same UTF-8 OMES-WORKER-ROTATE-V1 string (worker_id, tenant_id, server_id, old_key_id, new_public_key, idempotency_key, correlation_id, nonce, timestamp, newline separated; see contracts/README.md). old_key_signature (made with the key currently registered) proves continuity, new_key_signature (made with the new key) proves possession. The worker switches keys only after a verified success response. Control Center verification, nonce storage and clock-skew enforcement are Not implemented yet (tracked in #362).",
+  "type": "object",
+  "required": [
+    "tenant_id",
+    "server_id",
+    "worker_id",
+    "old_key_id",
+    "new_public_key",
+    "public_key_algorithm",
+    "idempotency_key",
+    "correlation_id",
+    "nonce",
+    "timestamp",
+    "old_key_signature",
+    "new_key_signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "worker_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "old_key_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Identifier of the key being replaced. In v1 the key id is the base64 (standard alphabet, padded) of the raw 32-byte Ed25519 public key registered at enrollment or by the last rotation."
+    },
+    "new_public_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Base64 (standard alphabet, padded) of the raw 32-byte Ed25519 public key that replaces old_key_id. Never an SSH-formatted key."
+    },
+    "public_key_algorithm": {
+      "type": "string",
+      "enum": [
+        "ed25519"
+      ],
+      "description": "Only ed25519 is supported."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$",
+      "description": "Stable across every retry of one rotation, so a retry of a rotation the server already applied can be answered already_rotated."
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Per attempt; evidence only."
+    },
+    "nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{16,128}$",
+      "description": "Single use per attempt; the verifier must reject a reused nonce within the skew window."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+      "description": "UTC YYYY-MM-DDTHH:MM:SSZ; the verifier must reject a value more than 300 seconds from its clock."
+    },
+    "old_key_signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{86}==$",
+      "description": "Base64 of the raw 64-byte Ed25519 signature over the OMES-WORKER-ROTATE-V1 string made with the key old_key_id names."
+    },
+    "new_key_signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{86}==$",
+      "description": "Base64 of the raw 64-byte Ed25519 signature over the same string made with the private key matching new_public_key."
+    }
+  }
+}

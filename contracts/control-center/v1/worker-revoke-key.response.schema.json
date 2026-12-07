@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/control-center/v1/worker-revoke-key.response.schema.json",
+  "title": "worker-revoke-key.response",
+  "description": "Control Center answer to worker-revoke-key.request (ADR-0027, issue #362). `revoked` and `already_revoked` (idempotent resend) confirm the Control Center no longer trusts key_id for this worker; the worker checks the echoed ids against its request. The host stays revoked whatever the answer says. Response signing is Not implemented yet (tracked in #362).",
+  "type": "object",
+  "required": [
+    "status",
+    "tenant_id",
+    "server_id",
+    "worker_id",
+    "key_id",
+    "idempotency_key",
+    "processed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "revoked",
+        "already_revoked",
+        "rejected"
+      ]
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "worker_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "key_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+    },
+    "processed_at": {
+      "type": "string"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,63}$",
+      "description": "Closed-vocabulary refusal reason for status rejected; never free text."
+    }
+  }
+}
