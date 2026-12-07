@@ -8,6 +8,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from . import _pathfix  # noqa: F401
 
@@ -516,8 +517,11 @@ class TestEgressAllowlist(unittest.TestCase):
         self.assertTrue(compose.network_is_internal(plan))
 
     def test_sidecar_and_networks_golden(self):
-        plan = compose.build_plan(_allowlist_manifest(("api.example.com", "models.example.org")))
-        rendered = compose.render_compose_yaml(plan)
+        # The ownership labels carry a digest of the state directory, so pin it
+        # to keep the golden independent of the machine running the test.
+        with mock.patch.dict(os.environ, {"OMES_STATE_DIR": "/var/lib/omes-golden"}):
+            plan = compose.build_plan(_allowlist_manifest(("api.example.com", "models.example.org")))
+            rendered = compose.render_compose_yaml(plan)
         part = rendered[rendered.index(f"  {plan['egressProxyService']}:"):]
         golden = (Path(__file__).parent / "golden" / "compose-egress-allowlist-sidecar.golden").read_text(encoding="utf-8")
         self.assertEqual(part, golden)
@@ -549,6 +553,63 @@ class TestEgressAllowlist(unittest.TestCase):
             self.assertNotIn(marker, rendered)
         self.assertNotIn("egressAllowlist", compose.plan_summary(plan))
         self.assertNotIn("egressProxyService", plan)
+
+
+class TestOwnershipLabels(unittest.TestCase):
+    """OMES ownership labels on rendered containers (issue #276, cleanup)."""
+
+    def test_agent_container_labels(self):
+        plan = compose.build_plan(_load_fixture("valid-compose-generic.json"))
+        labels = plan["labels"]
+        self.assertEqual(labels[compose.LABEL_MANAGED], "true")
+        self.assertEqual(labels[compose.LABEL_INSTANCE], compose.instance_id())
+        self.assertEqual(labels[compose.LABEL_PROJECT], plan["project"])
+        self.assertEqual(labels[compose.LABEL_COMPONENT], compose.COMPONENT_AGENT)
+        self.assertEqual(labels[compose.LABEL_AGENT], plan["agent"])
+        rendered = compose.render_compose_yaml(plan)
+        for key in sorted(labels):
+            self.assertIn(f'      - "{key}={labels[key]}"\n', rendered)
+        self.assertEqual(rendered, compose.render_compose_yaml(compose.build_plan(_load_fixture("valid-compose-generic.json"))))
+
+    def test_instance_id_depends_on_state_dir_only(self):
+        with mock.patch.dict(os.environ, {"OMES_STATE_DIR": "/var/lib/omes-a"}):
+            a = compose.instance_id()
+        with mock.patch.dict(os.environ, {"OMES_STATE_DIR": "/var/lib/omes-b"}):
+            b = compose.instance_id()
+        with mock.patch.dict(os.environ, {"OMES_STATE_DIR": "/var/lib/omes-a"}):
+            self.assertEqual(compose.instance_id(), a)
+        self.assertNotEqual(a, b)
+        self.assertRegex(a, r"^[0-9a-f]{16}$")
+
+    def test_sidecar_labels_carry_allowlist_digests(self):
+        plan = compose.build_plan(_allowlist_manifest())
+        labels = plan["egressProxyLabels"]
+        rendered_cfg = compose.render_proxy_config(plan["egressAllowlist"])
+        import hashlib
+        self.assertEqual(labels[compose.LABEL_ALLOWLIST_SHA], hashlib.sha256(rendered_cfg["allowlist.filter"].encode()).hexdigest())
+        self.assertEqual(labels[compose.LABEL_PROXY_CONFIG_SHA], hashlib.sha256(rendered_cfg["tinyproxy.conf"].encode()).hexdigest())
+        self.assertEqual(labels[compose.LABEL_COMPONENT], compose.COMPONENT_EGRESS_PROXY)
+        self.assertEqual(plan["egressAllowlistSha256"], labels[compose.LABEL_ALLOWLIST_SHA])
+        # the digest covers content, not order
+        other = compose.build_plan(_allowlist_manifest(("models.example.org", "api.example.com")))
+        self.assertEqual(other["egressAllowlistSha256"], plan["egressAllowlistSha256"])
+        changed = compose.build_plan(_allowlist_manifest(("api.example.com", "other.example.org")))
+        self.assertNotEqual(changed["egressAllowlistSha256"], plan["egressAllowlistSha256"])
+
+    def test_labels_hold_no_secret_or_path(self):
+        plan = compose.build_plan(_allowlist_manifest())
+        for labels in (plan["labels"], plan["egressProxyLabels"]):
+            for key, value in labels.items():
+                self.assertTrue(key.startswith(compose.LABEL_PREFIX), key)
+                for needle in ("/", ".env", "KEY", "TOKEN", "SECRET", "PASSWORD"):
+                    self.assertNotIn(needle, value, f"{key}={value}")
+
+    def test_shared_topology_has_no_agent_label(self):
+        data = _load_fixture("valid-compose-generic.json")
+        data["spec"]["compose"]["topology"] = "shared"
+        plan = compose.build_plan(data)
+        self.assertNotIn(compose.LABEL_AGENT, plan["labels"])
+        self.assertEqual(plan["labels"][compose.LABEL_COMPONENT], compose.COMPONENT_SHARED_AGENT)
 
 
 if __name__ == "__main__":

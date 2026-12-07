@@ -126,7 +126,11 @@ env-controlled failure mode (`SHIM_DOCKER_CONTEXT`,
 `SHIM_DOCKER_COMPOSE_UP_EXIT`, `SHIM_DOCKER_COMPOSE_PS_OUTPUT`,
 `SHIM_DOCKER_COMPOSE_EXEC_EXIT`, and for the isolation-drift check
 `SHIM_DOCKER_INSPECT_OUTPUT`/`SHIM_DOCKER_INSPECT_EXIT`/
-`SHIM_DOCKER_NETWORK_INSPECT_OUTPUT`/`SHIM_DOCKER_NETWORK_INSPECT_EXIT`) -
+`SHIM_DOCKER_NETWORK_INSPECT_OUTPUT`/`SHIM_DOCKER_NETWORK_INSPECT_EXIT`, and for
+`omes agent cleanup` (#276) `SHIM_DOCKER_PS_OUTPUT`/`SHIM_DOCKER_PS_EXIT` (default
+failing, so an unconfigured test can never look like "no containers"),
+`SHIM_DOCKER_STOP_EXIT`, `SHIM_DOCKER_RM_EXIT` and `SHIM_DOCKER_REMOVED_FILE`, which
+lets post-removal verification be tested; nothing real is ever stopped or removed) -
 never a real Docker daemon.
 Real-Docker/VM integration is opt-in-only follow-up (no rootless Docker
 daemon is available in this implementation environment) - see

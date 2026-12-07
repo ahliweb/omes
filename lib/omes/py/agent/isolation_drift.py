@@ -39,11 +39,22 @@ Status semantics (fail-closed):
   unobserved (never assumed to be the safe value). `unknown` is never
   reported as `ok`.
 
+For `egress: "allowlist"` the same call also compares the proxy sidecar and
+its egress network (lib/omes/py/agent/egress_sidecar_drift.py): image digest,
+the allowlist and proxy-config digests recorded as labels, the sidecar's
+network attachment, user, capabilities, read-only rootfs, `no-new-privileges`,
+privileged/host-network/host-PID, devices, Docker socket and undeclared
+mounts, and the egress network's `Internal` flag. Each of those findings
+carries a stable `code` (egress_sidecar_drift.CODES). The agent's own network
+findings carry `AGENT_NETWORK_ATTACHMENT_MISMATCH` and
+`AGENT_NETWORK_INTERNAL_MISMATCH`.
+
 Limits (Not implemented yet, tracked in #276): this proves the container
 *configuration* the engine holds. It does not prove runtime egress
-behavior (no packet probe), does not verify a per-destination allowlist
-(none exists), and has only been exercised against shims, not against a
-real rootless daemon.
+behavior (no packet probe), compares the allowlist through the digest label
+recorded at creation rather than reading the file inside the running proxy,
+and has only been exercised against shims, not against a real rootless
+daemon.
 """
 from __future__ import annotations
 
@@ -53,6 +64,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import compose as compose_mod
 from . import compose_preflight
+from . import egress_sidecar_drift
 
 STATUS_OK = "ok"
 STATUS_DRIFT = "drift"
@@ -69,8 +81,15 @@ _MEM_RE = re.compile(r"^([0-9]+)([KMG])$")
 _MEM_UNITS = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3}
 
 
-def _finding(field: str, declared: Any, observed: Any, severity: str) -> Dict[str, Any]:
-    return {"field": field, "declared": declared, "observed": observed, "severity": severity}
+def _finding(field: str, declared: Any, observed: Any, severity: str, code: Optional[str] = None) -> Dict[str, Any]:
+    """One drift finding. `code` is the stable reason code (part of the
+    `--json` contract); it is set for the network, socket and host-network
+    findings and for every egress-proxy sidecar finding, and absent on the
+    older per-field findings, which are identified by `field`."""
+    finding = {"field": field, "declared": declared, "observed": observed, "severity": severity}
+    if code:
+        finding["code"] = code
+    return finding
 
 
 def _memory_bytes(memory: str) -> Optional[int]:
@@ -271,7 +290,8 @@ def _compare_host(plan: Dict[str, Any], inspect: Dict[str, Any], host: Dict[str,
         if not isinstance(value, str):
             unverified.append(field)
         elif value == "host":
-            findings.append(_finding(field, "not host", "host", SEVERITY_CRITICAL))
+            code = "AGENT_HOST_NETWORK" if key == "NetworkMode" else "AGENT_HOST_PID"
+            findings.append(_finding(field, "not host", "host", SEVERITY_CRITICAL, code))
 
     # ipcMode: undeclared, so Docker's private default is expected ("" is
     # the same default as reported by older engines). `host` shares the
@@ -349,7 +369,9 @@ def _compare_mounts(plan: Dict[str, Any], inspect: Dict[str, Any], findings: Lis
         source = mount.get("Source")
         destination = mount.get("Destination")
         if _docker_socket_path(source) or _docker_socket_path(destination):
-            findings.append(_finding("mounts.dockerSocket", "no Docker socket mount", f"{source}:{destination}", SEVERITY_CRITICAL))
+            findings.append(
+                _finding("mounts.dockerSocket", "no Docker socket mount", f"{source}:{destination}", SEVERITY_CRITICAL, "AGENT_DOCKER_SOCKET_MOUNT")
+            )
             continue
         if mount.get("Type") != "bind":
             continue
@@ -376,7 +398,7 @@ def _compare_network(plan: Dict[str, Any], inspect: Dict[str, Any], run: Runner,
         return
     attached = sorted(str(k) for k in networks)
     if attached != [expected]:
-        findings.append(_finding("network.attached", [expected], attached, SEVERITY_HIGH))
+        findings.append(_finding("network.attached", [expected], attached, SEVERITY_HIGH, "AGENT_NETWORK_ATTACHMENT_MISMATCH"))
     if expected not in networks:
         unverified.append("network.internal")
         return
@@ -398,7 +420,7 @@ def _compare_network(plan: Dict[str, Any], inspect: Dict[str, Any], run: Runner,
         # A network stricter than declared is still drift, but it removes
         # no protection, so it is reported at low severity.
         severity = SEVERITY_HIGH if declared_internal else SEVERITY_LOW
-        findings.append(_finding("network.internal", declared_internal, internal, severity))
+        findings.append(_finding("network.internal", declared_internal, internal, severity, "AGENT_NETWORK_INTERNAL_MISMATCH"))
 
 
 def check(plan: Dict[str, Any], timeout: float = 10.0, runner: Optional[Runner] = None) -> Dict[str, Any]:
@@ -445,6 +467,8 @@ def check(plan: Dict[str, Any], timeout: float = 10.0, runner: Optional[Runner] 
     skipped: List[str] = []
     _compare_container(plan, inspect, findings, unverified, skipped)
     _compare_network(plan, inspect, run, timeout, findings, unverified)
+    if plan.get("egress", compose_mod.DEFAULT_EGRESS) == "allowlist":
+        result["sidecar"] = egress_sidecar_drift.compare(plan, run, timeout, findings, unverified, skipped)
 
     result["findings"] = findings
     result["unverified"] = sorted(set(unverified))

@@ -167,6 +167,8 @@ omes agent migrate <name> [--dry-run] [--output <path>] [--json] # migrates v1 m
 omes agent status <name> [--json]
 omes agent health <name> [--json]
 omes agent isolation-drift <name> [--json] # compose backend only: read-only declared-vs-running isolation check (#276)
+omes agent cleanup check [--retention-days N] [--include-running] [--json]   # read-only: OMES-owned orphans and expired workspaces (#276)
+omes agent cleanup apply [--retention-days N] [--include-running] [--dry-run] [--yes] [--correlation-id ID] [--json]  # opt-in removal (#276)
 omes agent restart <name>
 omes agent logs <name>                   # journalctl passthrough, scoped to the agent's unit
 omes agent rollback <name> [--yes]
@@ -564,6 +566,14 @@ teardown) runs `docker compose down --volumes` and deletes the agent's
 own `<state-dir>/agents/<name>/compose/` directory - never
 `HERMES_HOME`, never another agent's resources.
 
+Every container the renderer emits (the agent and, for `egress: "allowlist"`, the proxy sidecar) carries OMES
+ownership labels (`com.ahliweb.omes.managed=true`, `.instance`, `.project`, `.component`, and `.agent` for a dedicated
+topology; the sidecar also carries `.egress-allowlist-sha256` and `.egress-proxy-config-sha256`). They hold
+identifiers and digests only, never a secret or a host path. They are what `omes agent cleanup` (section 9.8) uses to
+prove ownership and what the sidecar drift check (section 9.7.1) compares. A container created before this revision
+carries none: the next `omes agent apply` recreates it with labels (a one-time recreate, because the rendered file
+changed), and until then cleanup treats it as not OMES-owned and never touches it.
+
 Provenance recorded on `apply` includes `composeImageDigest` (the
 manifest's pinned `@sha256:...` reference) and `composeFileSha256` (the
 rendered file's own hash) alongside the existing `omesVersion`/`gitRef`/
@@ -681,10 +691,10 @@ Exact behavior and limits:
 - This is a declaration that `apply` renders; it is not proven by a packet
   probe. `omes agent isolation-drift` (section 9.7) checks that the running
   agent network's `Internal` flag matches it (for `"allowlist"` the agent network
-  must be internal); it does not yet inspect the sidecar or its network. Not
-  implemented yet (tracked in [#276](https://github.com/ahliweb/omes/issues/276)):
-  the drift extension for the sidecar, runtime egress probe, scheduled drift
-  runs, orphan cleanup, and a matrix job.
+  must be internal) and, for `"allowlist"`, compares the running proxy sidecar and its
+  egress network with the declaration (section 9.7.1). Not implemented yet (tracked in
+  [#276](https://github.com/ahliweb/omes/issues/276)): runtime egress probe, scheduled
+  drift runs, and a matrix job. Orphan cleanup is section 9.8.
 - Only the compose backend has this option. The systemd backend's equivalent is
   the opt-in `hermes-restricted` module (`IPAddressDeny=any`).
 - Shim-tested only: the rendered tinyproxy config and compose structure are
@@ -712,8 +722,8 @@ Implemented in
 [`lib/omes/py/agent/isolation_drift.py`](../lib/omes/py/agent/isolation_drift.py)
 for `backend: "compose"` only (any other backend exits 2). It is strictly
 read-only: it computes the declared plan (`compose.build_plan`) and runs exactly
-two fixed-argv, timeout-bounded commands, never a shell string, never a
-restart, never `sudo`:
+two fixed-argv, timeout-bounded commands (two more for `egress: "allowlist"`,
+section 9.7.1), never a shell string, never a restart, never `sudo`:
 
 ```text
 docker inspect --type container <container name>
@@ -737,7 +747,7 @@ It compares these fields, each reported as a finding
 | `devices` | nothing: the renderer never emits `devices`; each mapping is reported as `host:container:permissions` | high |
 | `ipcMode` | `private` (Docker's default; the empty string older engines report is accepted too) | critical for `host`, high for `container:<id>`, low for any other value such as `shareable` or `none` |
 | `network.internal` | `true` for `egress: "none"` and `egress: "allowlist"` (the agent's own network) | high when an internal network was declared but the network is not internal; low when the network is stricter than declared |
-| `network.attached` | exactly the plan's `<project>_<network>` (agent container only; the allowlist proxy sidecar and its `<network>-egress` network are not inspected) | high |
+| `network.attached` | exactly the plan's `<project>_<network>` for the agent container (the default `bridge` is drift); the sidecar is section 9.7.1 | high |
 | `memory`, `cpus`, `pidsLimit` | `resources.memory`/`cpu`/`pids` | medium |
 | `mounts.dockerSocket` | no mount whose source or destination contains `docker.sock` | critical |
 | `mounts.undeclared`, `mounts.mode[...]`, `mounts.missing` | the plan's bind mounts | high / high or medium / medium |
@@ -787,6 +797,56 @@ not declare (the `user` default, seccomp, AppArmor); it never makes a result
 (the `status` field tells them apart); `4` for a missing or invalid manifest;
 `2` for a non-compose backend.
 
+#### 9.7.1 Egress allowlist proxy sidecar drift (issue #276)
+
+When the manifest declares `egress: "allowlist"`, the same `isolation-drift` run also compares the proxy sidecar and
+its egress network with the declaration
+([`lib/omes/py/agent/egress_sidecar_drift.py`](../lib/omes/py/agent/egress_sidecar_drift.py)). It adds exactly two more
+fixed-argv, timeout-bounded, read-only commands (stdin closed, never a shell string, never a restart, never `sudo`):
+
+```text
+docker inspect --type container <sidecar container name>
+docker network inspect <project>_<network>-egress
+```
+
+Each mismatch is a finding with a **stable reason code** (part of the `--json` contract: codes are added, never
+renamed). Sidecar findings also carry `"component": "egress-proxy"`.
+
+| Code | Declared | Severity |
+|---|---|---|
+| `SIDECAR_ABSENT` | the sidecar container exists (inspect reports "No such container/object") | high |
+| `SIDECAR_NOT_RUNNING` | running | medium |
+| `SIDECAR_IMAGE_MISMATCH` | `egressProxyImage` (digest-pinned reference) | high |
+| `SIDECAR_ALLOWLIST_DIGEST_MISMATCH` | sha256 of the rendered `allowlist.filter` (label `com.ahliweb.omes.egress-allowlist-sha256`) | high |
+| `SIDECAR_PROXY_CONFIG_DIGEST_MISMATCH` | sha256 of the rendered `tinyproxy.conf` (label `com.ahliweb.omes.egress-proxy-config-sha256`) | high |
+| `SIDECAR_USER_MISMATCH` | `65534:65534` | critical for root, else high |
+| `SIDECAR_CAP_DROP_MISMATCH`, `SIDECAR_CAP_ADD` | `cap_drop: [ALL]`, nothing added | high; critical for `ALL`/`SYS_ADMIN` added |
+| `SIDECAR_ROOTFS_WRITABLE` | read-only rootfs | high |
+| `SIDECAR_NO_NEW_PRIVILEGES_MISSING` | `no-new-privileges` | high |
+| `SIDECAR_PRIVILEGED`, `SIDECAR_HOST_NETWORK`, `SIDECAR_HOST_PID` | never | critical |
+| `SIDECAR_DEVICES` | no device mapping | high |
+| `SIDECAR_DOCKER_SOCKET_MOUNT` | no mount whose source or destination contains `docker.sock` | critical |
+| `SIDECAR_UNDECLARED_MOUNT` | only its two config files (tmpfs ignored) | high |
+| `SIDECAR_NETWORK_ATTACHMENT_MISMATCH` | exactly `<project>_<network>` and `<project>_<network>-egress` (a default `bridge` attachment is drift) | high |
+| `SIDECAR_EGRESS_NETWORK_INTERNAL` | the egress network is **not** `internal` (it is the one network with a route out) | medium |
+
+The agent container's own network findings now carry stable codes too: `AGENT_NETWORK_ATTACHMENT_MISMATCH` (the agent
+must be attached to its internal network only, never the default `bridge`), `AGENT_NETWORK_INTERNAL_MISMATCH`,
+`AGENT_HOST_NETWORK`, `AGENT_HOST_PID` and `AGENT_DOCKER_SOCKET_MOUNT`. The older per-field findings (for example
+`capDrop`, `image`) keep identifying themselves by `field` only.
+
+A field or label that cannot be read (a failed or timed-out inspect, malformed JSON, a label created before labels
+existed, a missing or wrongly typed field) is listed under `unverified` as `sidecar.*` and the status is `unknown`,
+never `ok`. Positive drift wins over unverified fields. The result adds a `sidecar` object (`container`, `image`,
+`allowlistSha256`, `proxyConfigSha256`, `running`).
+
+What this does **not** prove (Not implemented yet, tracked in
+[#276](https://github.com/ahliweb/omes/issues/276)): the allowlist is compared through the digest label the engine
+recorded when the container was created, so it detects a manifest edited after the last apply and a container created
+from a different configuration; it does not read the file back from inside the running proxy, so an in-place edit of
+the mounted file is not detected. `skipped` says so on every run. There is also no runtime egress probe, no real
+proxy-image run and no real rootless-daemon evidence (shim-tested only).
+
 #### Isolation profile matrix (compose backend)
 
 What each control is, who enforces it, and what verifies it today. "Declared"
@@ -803,7 +863,7 @@ Docker's default is the expectation.
 | devices | none, never rendered | Container engine | `devices` (any mapping is drift) | `DeviceCgroupRules`, `DeviceRequests` |
 | IPC namespace | default `private` (nothing rendered) | Container engine / kernel | `ipcMode` (`host`, `container:*`, `shareable`, `none` are drift) | none beyond real-daemon evidence |
 | privileged / host PID / host network | impossible to declare (schema and `validate_compose_spec` refuse) | OMES validation, then the engine | `privileged`, `pidMode`, `networkMode` | real-daemon evidence |
-| egress | `egress: "open"` (default), `"none"` (`internal: true`) or `"allowlist"` (agent on an `internal: true` network plus a proxy sidecar, section 9.6) | Container engine network (Docker `internal`) | `network.internal`, `network.attached` (agent container only) | sidecar and egress-network drift, runtime egress probe |
+| egress | `egress: "open"` (default), `"none"` (`internal: true`) or `"allowlist"` (agent on an `internal: true` network plus a proxy sidecar, section 9.6) | Container engine network (Docker `internal`) | `network.internal`, `network.attached` (agent) and the sidecar codes of section 9.7.1 | runtime egress probe, in-container allowlist read-back |
 
 For the systemd backend the equivalent controls are the hardening profile units
 and, for egress, the opt-in `hermes-restricted` module
@@ -814,15 +874,100 @@ not inspected.
 Limits (Not implemented yet, tracked in
 [#276](https://github.com/ahliweb/omes/issues/276)): the check proves the
 configuration the container engine holds, not runtime behavior (no egress packet
-probe); the proxy sidecar of `egress: "allowlist"` and its network are not
-inspected; cleanup and retention
-of orphaned compose projects, containers and networks is not implemented; it is
+probe); the sidecar allowlist is compared through its creation-time digest label
+(section 9.7.1); cleanup of orphaned networks and compose projects (as opposed to
+containers, section 9.8) is not implemented; it is
 not run by any scheduled job (a timer is not implemented yet, tracked in
 [#276](https://github.com/ahliweb/omes/issues/276); `omes agent doctor` runs
 it on demand, section 11.1); and it has been
 exercised only against the Docker shim, never a real rootless daemon (see
 section 12). The new hardening fields are asserted from Docker's documented
 `docker inspect` output, not observed live.
+
+### 9.8 Orphan cleanup and workspace retention for OMES-owned workloads (issue #276)
+
+```bash
+omes agent cleanup check [--retention-days N] [--include-running] [--json]
+omes agent cleanup apply [--retention-days N] [--include-running] [--dry-run] [--yes] [--correlation-id ID] [--json]
+```
+
+Implemented in [`lib/omes/py/agent/cleanup.py`](../lib/omes/py/agent/cleanup.py). `check` is strictly read-only (fixed
+argv `docker ps -a --filter label=...` and `docker inspect`, stdin closed, bounded timeout, plus filesystem `lstat`
+and `scandir`). `apply` is explicit and opt-in; nothing runs it on a schedule or from `omes agent doctor`. Authority:
+OMES/OS host and container lifecycle hygiene. Hermes sessions, memory and worktrees are Hermes-owned and are never
+inspected or removed here.
+
+**Ownership is proven, never inferred.** Anything without OMES's own marker is "not ours" and is listed under
+`notOwned` as informational, never removed:
+
+| Resource | Proof of OMES ownership | Otherwise |
+|---|---|---|
+| Container | the engine reports label `com.ahliweb.omes.managed=true`, label `com.ahliweb.omes.instance` equal to this installation's identifier (a digest of its state directory), a known `com.ahliweb.omes.component` (`agent`, `shared-agent`, `egress-proxy`), and a `com.ahliweb.omes.project` equal to the Compose project label the engine itself recorded | `CONTAINER_FOREIGN_INSTANCE` (another OMES installation on the same daemon) or `CONTAINER_OWNERSHIP_UNPROVEN` |
+| Workspace | a real directory (not a symlink) owned by the invoking user, directly under `<state>/agents/<agent>/workspaces/<id>/`, with a regular same-owner `.omes-workspace.json` marker whose `schema`, `agent`, `id` and `instance` all match | `WORKSPACE_OWNERSHIP_UNPROVEN` (no marker, forged or mismatched marker, symlink, other owner, wrong name) |
+
+An **orphan** is an owned container whose name is not in the set of containers the *current, valid* agent manifests
+declare (`ORPHAN_AGENT_ABSENT`: its agent has no manifest, for example after `remove` failed halfway;
+`ORPHAN_SERVICE_NOT_DECLARED`: for example a proxy sidecar left behind after a manifest moved from `allowlist` to
+`none`). If any manifest cannot be read or validated, the declared set is incomplete: the whole report is `unknown`,
+no container is classified, and `apply` refuses (a broken manifest must never turn a live container into an
+"orphan").
+
+An agent that still has an OMES state directory but no manifest is not provably gone (`omes agent remove` deletes that
+directory), so its containers, and any shared container while such an agent exists, are reported as
+`CONTAINER_AGENT_STATE_PRESENT` and never removed: restore the manifest or run `omes agent remove`.
+
+**Retention policy** (the most conservative defaults; a flag overrides, never below 1 day, at most 3650):
+
+- Default window: **30 days**.
+- Orphan container: removable only when stopped for longer than the window (measured from when it stopped, or from
+  creation if it never ran). Inside the window it is reported as `CONTAINER_RETAINED_WITHIN_WINDOW` with an
+  `eligibleAt`. A **running** orphan is reported (`CONTAINER_RUNNING_REQUIRES_FLAG`) and is stopped and removed only
+  with `--include-running`, and only after the same window measured from creation. Unreadable times or state are
+  `CONTAINER_AGE_UNKNOWN` / `CONTAINER_STATE_UNKNOWN` and never removable.
+- Workspace: expired when the newest of the marker `createdAt` and the newest file modification time inside it is
+  older than the window. A marker with `"hold": true` is exempt (`WORKSPACE_HELD`, the legal-hold hook). A tree that
+  crosses a filesystem or mount point, is unreadable, or has more than 50000 entries is reported
+  (`WORKSPACE_TREE_UNSAFE`, `WORKSPACE_TREE_TOO_LARGE`) and never removed.
+
+**Today OMES creates no temporary agent workspaces.** The marker writer (`cleanup.write_marker`) is the only
+sanctioned way to produce an OMES-owned workspace and nothing in `omes agent apply` calls it yet, so on a real host
+the workspace half finds nothing until a creator exists (Not implemented yet, tracked in
+[#276](https://github.com/ahliweb/omes/issues/276)). Agent data directories (`<state>/agents/<name>/data`), `HERMES_HOME`,
+backups and `compose-backups/` are never candidates.
+
+`apply` flow (AGENTS.md section 3): fresh `check` (an `unknown` result is refused, exit 4) -> rootless-daemon
+preflight when a container is involved (exit 4 on a rootful daemon) -> `--dry-run` prints the plan and changes nothing,
+otherwise `--yes` (or an interactive `y`) is required -> an audit record is written **before** the first mutation (an
+unwritable audit log refuses the run) -> for every target the ownership proof is re-run immediately before touching it
+(a changed target is `skipped_changed`) -> removal -> verification. Containers: `docker stop --time 30 <full id>` (only
+for a running orphan) then `docker rm <full id>`, then a `docker inspect` that must report the container gone; no
+`-f`, no `-v`, and no volume, network, image or bind-mounted host path is removed. **No signal is ever sent to a host
+process.** Workspaces: unlink without following symlinks and without crossing a filesystem boundary, the marker
+removed last so a partial failure stays provably OMES-owned and can be retried, then a check that the path is gone.
+
+Evidence and classification (`--json` on stdout, diagnostics on stderr): `operation` (`agent.cleanup.check` or
+`agent.cleanup.apply`, a CLI operation only: it is **not** in the Control Center safe-operation allowlist),
+`correlationId` (`--correlation-id` or generated), `idempotencyKey` (`planDigest`, a sha256 of the sorted targets and
+policy; a second run finds nothing left), per-target `outcome` (`removed`, `already_absent`, `skipped_changed`,
+`failed`, `verify_failed`), `verified`, and `retry` (`none`, `retryable`, `manual`). A timeout or a failed `docker rm`
+is never reported as success. The hash-chained audit log is `<state>/audit/agent-cleanup.jsonl` (same record shape as
+the jobs audit log; identifiers, codes and counts only, never command output).
+
+Exit codes: `check` 0 only for `ok`, 7 for `findings` and `unknown`; `apply` 0 for `ok`, `noop` and `dry_run`, 2 for a
+bad flag, 4 for a refused precondition, 1 for a missing confirmation, 6 when a removal failed, 7 when a removal could
+not be verified.
+
+**Secure deletion: what is and is not guaranteed.** Removal means unlinking files and deleting a container through the
+engine. It does **not** overwrite data blocks. Contents may remain recoverable from the storage device, from journal
+or copy-on-write metadata, from snapshots, from backups taken earlier, and on SSDs from wear-levelled cells. Data that
+must not survive needs encryption at rest and key destruction, which OMES does not provide here. The only guarantee
+is that the verified path or container no longer exists afterwards. The threat model is the invoking user's own
+account: a process running as the same user could race a path swap between verification and removal; this is not a
+defence against that.
+
+Not implemented yet (tracked in [#276](https://github.com/ahliweb/omes/issues/276)): cleanup of orphaned networks and
+volumes, orphan **host** processes (deliberately not provided: OMES sends no signal to host processes), a schedule or
+`omes agent doctor` wiring for cleanup, a workspace creator, and real rootless-daemon evidence (shim-tested only).
 
 ## 11. `omes doctor` integration and `omes agent logs` (compose)
 
@@ -864,7 +1009,7 @@ tests.
 
 For `backend: "compose"` agents, `omes agent doctor` also runs the
 read-only isolation-drift check of section 9.7 (the same
-`isolation_drift.check`, the same two fixed-argv `docker inspect` calls,
+`isolation_drift.check`, the same fixed-argv `docker inspect` / `docker network inspect` calls,
 the same `OMES_HEALTH_TIMEOUT` bound; nothing is mutated) and adds an
 `isolationDrift` object to each agent entry:
 
@@ -932,8 +1077,9 @@ section 9.4/7a above rather than here.
   `docker inspect` field names (including `CapAdd`, `SecurityOpt`, `Devices` and
   `IpcMode`) are asserted from Docker's documented output, not observed live (Not implemented yet, tracked in
   [#276](https://github.com/ahliweb/omes/issues/276)). A runtime egress probe,
-  the drift extension for the allowlist sidecar and a real proxy image run are
-  likewise Not implemented yet (tracked in #276).
+  a real proxy image run is likewise Not implemented yet (tracked in #276). The sidecar drift check (section 9.7.1) and the orphan
+  cleanup (section 9.8) are shim-tested only; the browser-worker isolation addendum (#294/#298) is
+  Not implemented yet (tracked in #276).
 - **Compatibility recording** (#83) and a dedicated **provenance**
   issue (#84) are referenced by `provenance.collect()` but not
   otherwise integrated here.

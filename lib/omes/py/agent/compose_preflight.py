@@ -26,8 +26,8 @@ def _run(cmd: List[str], timeout: float):
     if shutil.which(cmd[0]) is None:
         return -1, "", f"{cmd[0]} not found on PATH"
     try:
-        proc = subprocess.run(  # nosec B603 - fixed argv, no shell, bounded timeout, read-only subcommands only
-            cmd, capture_output=True, text=True, timeout=timeout, check=False
+        proc = subprocess.run(  # nosec B603 - argv list (never a shell string), bounded timeout, stdin closed; callers pass fixed subcommands only
+            cmd, capture_output=True, text=True, errors="replace", timeout=timeout, check=False, stdin=subprocess.DEVNULL
         )
         return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
     except subprocess.TimeoutExpired:

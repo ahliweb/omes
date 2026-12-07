@@ -190,3 +190,40 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *'"topology": "shared"'* ]]
 }
+
+# --- `omes agent cleanup` (#276): wiring only; the classifier, ownership
+# proofs, retention and removal paths are covered by tests/py/agent/
+# test_cleanup.py and test_cli_cleanup.py against the docker shim.
+
+@test "omes agent cleanup check on a host with no OMES containers is ok" {
+  export SHIM_DOCKER_PS_EXIT=0
+  run "$OMES_BIN" agent cleanup check --json
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"status": "ok"'* ]]
+  [[ "$output" == *'"readOnly": true'* ]]
+}
+
+@test "omes agent cleanup check is unknown (exit 7) when the daemon cannot be read" {
+  run "$OMES_BIN" agent cleanup check --json
+  [ "$status" -eq 7 ]
+  [[ "$output" == *'"status": "unknown"'* ]]
+}
+
+@test "omes agent cleanup apply --dry-run changes nothing" {
+  export SHIM_DOCKER_PS_EXIT=0
+  export SHIM_LOG="${OMES_TEST_TMPDIR}/docker.log"
+  run "$OMES_BIN" agent cleanup apply --dry-run --json
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"status": "noop"'* ]]
+  ! grep -qE '^docker (rm|stop) ' "$SHIM_LOG"
+}
+
+@test "omes agent cleanup without a subcommand is a usage error" {
+  run "$OMES_BIN" agent cleanup
+  [ "$status" -eq 2 ]
+}
+
+@test "omes agent cleanup rejects a zero retention window" {
+  run "$OMES_BIN" agent cleanup check --retention-days 0
+  [ "$status" -eq 2 ]
+}

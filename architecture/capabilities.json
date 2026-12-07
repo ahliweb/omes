@@ -452,6 +452,48 @@
       ]
     },
     {
+      "capability_id": "omes.host.workload_isolation_drift",
+      "title": "OMES Compose Workload Isolation Drift Evidence (read-only; includes the egress allowlist proxy sidecar)",
+      "authority": "omes",
+      "upstream_project": "ahliweb/omes",
+      "supported_baseline": "unreleased-main",
+      "observed_upstream_revision": "main",
+      "maturity": "released_unverified",
+      "disposition": "adapt",
+      "plane": "host_control",
+      "execution_semantics": "deterministic",
+      "implementation_status": "implemented",
+      "omes_module": "agent",
+      "duplication_allowed": false,
+      "adr_reference": "ADR-0017",
+      "removal_trigger": null,
+      "evidence_urls": [
+        "https://github.com/ahliweb/omes/blob/main/docs/agent-deployment.md",
+        "https://github.com/ahliweb/omes/issues/276"
+      ]
+    },
+    {
+      "capability_id": "omes.host.workload_cleanup_retention",
+      "title": "OMES-Owned Agent Workload Orphan Cleanup and Workspace Retention (opt-in apply; OMES-labelled resources only)",
+      "authority": "omes",
+      "upstream_project": "ahliweb/omes",
+      "supported_baseline": "unreleased-main",
+      "observed_upstream_revision": "main",
+      "maturity": "released_unverified",
+      "disposition": "adapt",
+      "plane": "host_control",
+      "execution_semantics": "deterministic",
+      "implementation_status": "implemented",
+      "omes_module": "agent",
+      "duplication_allowed": false,
+      "adr_reference": "ADR-0017",
+      "removal_trigger": null,
+      "evidence_urls": [
+        "https://github.com/ahliweb/omes/blob/main/docs/agent-deployment.md",
+        "https://github.com/ahliweb/omes/issues/276"
+      ]
+    },
+    {
       "capability_id": "omes.host.backup",
       "title": "OMES Host Atomic Backup, Restore, and Rollback",
       "authority": "omes",
