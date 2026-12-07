@@ -60,6 +60,53 @@ def process_start_ticks(pid: int) -> int | None:
         return None
 
 
+def _read_stat_fields(pid: int) -> list[str] | None:
+    """Fields 3.. of /proc/<pid>/stat (state is index 0, ppid index 1,
+    start time index 19), or None if unreadable."""
+    try:
+        with open(f"/proc/{int(pid)}/stat", "r", encoding="utf-8") as fh:
+            stat = fh.read()
+    except (OSError, ValueError):
+        return None
+    rparen = stat.rfind(")")
+    if rparen == -1:
+        return None
+    return stat[rparen + 1 :].split()
+
+
+def process_state(pid: int) -> str | None:
+    """Scheduler state letter of `pid` (field 3 of /proc/<pid>/stat, e.g.
+    `S`, `R`, `Z` zombie), or None if unreadable. A zombie has already
+    finished executing and is only waiting to be reaped (issue #395)."""
+    fields = _read_stat_fields(pid)
+    if not fields:
+        return None
+    return fields[0]
+
+
+def ancestor_pids(start_pid: int | None = None, limit: int = 64) -> frozenset[int]:
+    """The parent chain of `start_pid` (default: this process), read from
+    /proc/<pid>/stat field 4, up to and including pid 1. Used by
+    cancellation (issue #395) to refuse ever signalling an ancestor of
+    this process (the shell, the terminal, the desktop session). Stops at
+    the first unreadable link; bounded so a corrupt chain cannot loop."""
+    seen: set[int] = set()
+    pid = os.getpid() if start_pid is None else start_pid
+    for _ in range(limit):
+        fields = _read_stat_fields(pid)
+        if not fields or len(fields) < 2:
+            break
+        try:
+            ppid = int(fields[1])
+        except ValueError:
+            break
+        if ppid <= 0 or ppid in seen:
+            break
+        seen.add(ppid)
+        pid = ppid
+    return frozenset(seen)
+
+
 def pid_liveness(pid: int) -> str:
     """`dead` only when the kernel says no such process exists. A process
     that exists but belongs to another user (PermissionError) is `alive`;
