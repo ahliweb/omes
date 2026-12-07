@@ -253,3 +253,38 @@ _job_state_digest() {
   [[ "$output" == *'"skipped_out_of_scope": 1'* ]]
   [ "$before" = "$(_job_state_digest)" ]
 }
+
+# --- omes job envelopes: read-only correlation-envelope emitter (#356) --------
+
+@test "omes job envelopes emits schema-valid envelopes and writes nothing" {
+  _write_request "status" "idem-env-0001"
+  sed -i 's/"corr-1"/"corr-356-envelope-0001"/' "$REQ"
+  "$OMES_BIN" job submit --file "$REQ" --json >/dev/null
+  JOB_ID=$(basename "$(ls "${OMES_STATE_DIR}/jobs/"job-*.json | head -1)" .json)
+  before=$(sha256sum "${OMES_STATE_DIR}/jobs/${JOB_ID}.json" "${OMES_STATE_DIR}/jobs/audit.jsonl")
+  run "$OMES_BIN" job envelopes "$JOB_ID" --json
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'"correlation_id": "corr-356-envelope-0001"'* ]]
+  [[ "$output" == *'"source_authority": "omes"'* ]]
+  [[ "$output" == *'"status": "pending"'* ]]
+  after=$(sha256sum "${OMES_STATE_DIR}/jobs/${JOB_ID}.json" "${OMES_STATE_DIR}/jobs/audit.jsonl")
+  [ "$before" = "$after" ]
+}
+
+@test "omes job envelopes refuses a job of another tenant" {
+  _write_request "status" "idem-env-0002"
+  sed -i 's/"corr-1"/"corr-356-envelope-0002"/' "$REQ"
+  "$OMES_BIN" job submit --file "$REQ" --json >/dev/null
+  JOB_ID=$(basename "$(ls "${OMES_STATE_DIR}/jobs/"job-*.json | head -1)" .json)
+  export OMES_JOBS_TENANT_ID="tenant-evil"
+  run "$OMES_BIN" job envelopes "$JOB_ID" --json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'"error": "cross_tenant_rejected"'* ]]
+  [[ "$output" != *'"envelopes"'* ]]
+}
+
+@test "omes job envelopes rejects an unknown job" {
+  run "$OMES_BIN" job envelopes job-nope --json
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'"error": "unknown_job"'* ]]
+}

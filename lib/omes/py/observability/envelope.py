@@ -28,9 +28,10 @@ Two services are provided:
 Implemented (issue #356): the OMES job runner is the first producer
 (`jobs.correlation.envelopes_for_job`) and the identifiers propagate through
 the AWCMS -> job -> worker flow (docs/jobs.md section 8.1).
-Not implemented yet (tracked in #356): envelope persistence or a CLI emitter,
-other producers, and propagation across the Hermes delegation and ACP
-boundaries.
+The read-only CLI emitter `omes job envelopes` prints that projection (#356;
+it persists nothing, the projection is rebuildable). OpenTelemetry export is
+deferred. Not implemented yet (tracked in #356): other producers and
+propagation across the Hermes delegation and ACP boundaries.
 """
 from __future__ import annotations
 

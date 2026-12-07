@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import reconcile, runner, schema, store
+from . import correlation, reconcile, runner, schema, store
 
 EX_OK = 0
 EX_ERROR = 1
@@ -210,6 +210,60 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
     return EX_OK
 
 
+def cmd_envelopes(args: argparse.Namespace) -> int:
+    """Read-only emitter (issue #356): prints the schema-valid correlation
+    envelopes projected from one job record's own history. Evidence, not
+    authority (ADR-0032 rule 5). Nothing is written, persisted or sent: the
+    output is a rebuildable projection (`correlation.envelopes_for_job`) and
+    can be regenerated at any time. Same default-deny tenant/server scope as
+    `reconcile` (#318). Exit 1 for an unknown job, an out-of-scope job, no
+    configured local tenant, or an identifier the envelope contract cannot
+    express (never rewritten)."""
+    from observability import envelope as envelope_mod
+
+    def _fail(code: str, reason: str) -> int:
+        if args.json:
+            _print_json({"error": code, "reason": reason})
+        else:
+            print(f"error: {reason}", file=sys.stderr)
+        return EX_ERROR
+
+    try:
+        record = store.load_job(args.job_id)
+    except store.UnknownJobError:
+        return _fail("unknown_job", f"unknown job {args.job_id}")
+    try:
+        store.assert_record_in_local_scope(record)
+    except store.TenantNotConfiguredError as exc:
+        return _fail("tenant_not_configured", str(exc))
+    except store.CrossTenantError as exc:
+        return _fail("cross_tenant_rejected", str(exc))
+    try:
+        events = correlation.envelopes_for_job(record)
+    except correlation.CorrelationError as exc:
+        return _fail("envelope_not_expressible", str(exc))
+
+    reduced = envelope_mod.reduce_events(events)
+    if args.json:
+        _print_json(
+            {
+                "job_id": record["job_id"],
+                "tenant_id": record["tenant_id"],
+                "correlation_id": record["correlation_id"],
+                "envelopes": events,
+                "convergence": {
+                    "ok": reduced["ok"],
+                    "errors": reduced["errors"],
+                    "projection": reduced["projection"],
+                },
+            }
+        )
+    else:
+        for e in events:
+            print(f"{e['event_id']}  {e['status']}  {e['event_type']}  {e['observed_at']}")
+    return EX_OK
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="omes job")
     sub = parser.add_subparsers(dest="subcommand", required=True)
@@ -259,6 +313,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_reconcile.add_argument("--actor", default="system")
     p_reconcile.add_argument("--json", action="store_true")
     p_reconcile.set_defaults(func=cmd_reconcile)
+
+    p_env = sub.add_parser(
+        "envelopes",
+        help="emit a job's correlation envelopes (read-only, rebuildable projection; evidence, not authority)",
+    )
+    p_env.add_argument("job_id")
+    p_env.add_argument("--json", action="store_true")
+    p_env.set_defaults(func=cmd_envelopes)
 
     return parser
 

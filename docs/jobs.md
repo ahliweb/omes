@@ -419,15 +419,25 @@ sanitised, truncated or echoed back.
   and closed enums only: no parameters, output, error text or actor. If an
   identifier cannot be expressed in the envelope contract (for example a
   `correlation_id` shorter than the envelope's 8-character minimum) the projection
-  raises `CorrelationError` rather than rewriting it. Nothing persists envelopes
-  and no CLI command emits them.
+  raises `CorrelationError` rather than rewriting it. `omes job envelopes <job-id> [--json]`
+  prints this projection read-only (see docs/cli.md, `omes job`); it writes,
+  persists and sends nothing, so there is no envelope store: the projection is
+  rebuildable from the job record at any time.
 - **OpenTelemetry: deferred.** The IDs are W3C Trace Context shaped so a later
   exporter can use them, but OMES adds no OpenTelemetry SDK, exporter or
-  collector. Revisit when an operator actually runs a collector.
-- Not implemented yet (tracked in #356): an envelope store or `omes job`
-  subcommand that emits envelopes, producers other than the job record, the AWCMS
-  side (it must re-vendor the changed contracts), and propagation across the
-  Hermes delegation and ACP boundaries (only where upstream exposes IDs).
+  collector, because no operator runs a collector yet and a new dependency
+  and egress path would widen the attack surface for no consumer (stdlib-only,
+  ADR-0012). Revisit when an operator actually runs a collector.
+- **Allowed fields only.** A producer builds each envelope field by field from
+  identifiers and closed enums. It never copies a job parameter, output, error
+  message, actor, prompt, transcript, tool argument or result, header or
+  credential; `tests/py/jobs/test_envelope_emitter.py` plants such data in a
+  job record and proves none of it reaches an envelope. Evidence, not
+  authority (ADR-0032): an envelope grants and approves nothing.
+- Not implemented yet (tracked in #356): producers other than the job record,
+  the AWCMS side (it must re-vendor the changed contracts), and propagation
+  across the Hermes delegation and ACP boundaries (only where upstream exposes
+  IDs).
 
 ## 9. Tenant and target scope
 
