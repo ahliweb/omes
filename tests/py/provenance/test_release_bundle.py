@@ -284,14 +284,20 @@ class WorkerCompatManifestInBundleTests(unittest.TestCase):
         self.assertIn("integrity_channel_mismatch", verdict["reason_codes"])
 
     def test_cli_verifier_exit_codes(self) -> None:
-        import subprocess
-        import sys as _sys
+        import contextlib
+        import importlib.util
+        import io
 
-        cmd = [_sys.executable, str(REPO_ROOT / "scripts" / "verify-release-bundle.py"), "--bundle-dir", str(self.out),
-               "--version", self.version, "--commit", self.commit]
-        self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
-        (self.out / self.NAME).unlink()
-        self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 1)
+        spec = importlib.util.spec_from_file_location(
+            "verify_release_bundle_cli", REPO_ROOT / "scripts" / "verify-release-bundle.py"
+        )
+        cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cli)
+        argv = ["--bundle-dir", str(self.out), "--version", self.version, "--commit", self.commit]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(cli.main(argv), 0)
+            (self.out / self.NAME).unlink()
+            self.assertEqual(cli.main(argv), 1)
 
 
 if __name__ == "__main__":
