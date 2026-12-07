@@ -60,6 +60,7 @@ Each has at least one valid and one invalid fixture under
 | Deployment request | `deployment.request.schema.json` | Control Center → OMES |
 | Job status response | `job-status.response.schema.json` | OMES → Control Center |
 | Health/readiness response | `health-readiness.response.schema.json` | OMES → Control Center |
+| Health resources snapshot (issue #404) | `health-resources.snapshot.schema.json` | OMES → Control Center |
 | Backup status response | `backup-status.response.schema.json` | OMES → Control Center |
 | Rollback request | `rollback.request.schema.json` | Control Center → OMES |
 | Operation request (issue #91) | `operation-request.schema.json` | Control Center → OMES |
@@ -103,8 +104,14 @@ closed enum:
 
 ```
 preflight, install, configure, start, stop, restart,
-update, status, backup, restore, rollback
+update, status, health_resources, backup, restore, rollback
 ```
+
+`health_resources` (issue #404) is a read-only capacity snapshot (CPU, memory,
+disk and inodes, network counters, container and managed-service stats). It maps
+to the fixed argv `health resources --json`, has no parameters, is
+auto-approvable like `status`, and its result is the
+`health-resources.snapshot` document (§2.4a).
 
 `additionalProperties: false` at the top level means a `command`, `args`,
 `shell`, or any other unrecognized field is rejected by the schema itself
@@ -143,6 +150,40 @@ name (`host`, `runtime`, `gateway`, `provider`, `channel`, ...) to
 contract does not redefine issue #79's aggregation rules; it only fixes
 the JSON shape those rules already produce.
 
+### 2.4a `health-resources.snapshot` (issue #404)
+
+The result document of the `health_resources` operation and of
+`omes health resources --json`: a versioned (`schema_version` `1.0.0`),
+read-only capacity snapshot. Top level: `kind` (`health_resources`),
+`observed_at` (UTC), `collection` (`complete`, `partial` or `unavailable`),
+`host` (`alias`, `omes_version`, `uptime_seconds`), `cpu` (cores, utilisation
+over a 0.25 s sample, load average 1/5/15), `memory` (memory and swap total,
+used, available/free in bytes), `disks` (per real mounted filesystem: bytes,
+percent and inodes), `network` (cumulative per-interface counters),
+`containers` (per running Docker container: CPU, memory, restart count,
+uptime), `managed_services` (the `hermes-gateway` unit: restarts, uptime,
+memory, CPU time), `delta` and `reason_codes`.
+
+Honesty rules, enforced by the schema and its fixtures: every metric is a
+number or the literal string `unavailable` (never `null`, `0` or an estimate
+for an unreadable value; a swap total of 0 is a real zero because the kernel
+reports it); a section that could not be fully read carries `state` `partial`
+or `unavailable` plus a bounded `reason` code. `additionalProperties: false`
+everywhere means no environment value, command line, image, label or file
+content can ride along. Network counters are cumulative since boot; `delta` is
+computed only when the caller supplies an earlier snapshot (`--previous`) and
+is otherwise `unavailable` (`no_previous_snapshot`) because OMES stores no
+snapshot (not a time series, exporter or dashboard). The snapshot is
+capacity evidence only: it grants no right to scale, restart or change
+anything. Producer: [`lib/omes/py/health/resources.py`](../lib/omes/py/health/resources.py);
+operator interface: [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks).
+
+Upstream status: adding `health_resources` to the closed operation enum (`deployment.request`,
+`operation-request`, `job-status.response`, `worker-poll.response`, `worker-result.request` and the
+`deployment.*` events) is a compatible enum widening, but AWCMS pins these files by SHA-256: its vendored
+copies, its `omes_control` operation enum and the upstream enum test must be re-vendored and updated
+together. Not implemented yet (tracked in #404; no upstream AWCMS pull request exists yet).
+
 ### 2.5 `operation-request` and `deployment-view` (issue #91)
 
 Issue #91 asks awcms-one to build the first Control Center web GUI over this
@@ -154,10 +195,11 @@ two contracts this repository adds for it:
 - **`operation-request.schema.json`** — the shape a tenant-scoped screen
   sends when a user asks for a safe lifecycle operation. `operation` is a
   narrower, closed enum than `deployment.request`'s
-  (`status, preflight, start, stop, restart, update, backup, rollback` —
-  no `install`/`configure`/`restore`, which stay job-runner-only, direct
-  operations) because these are the eight operations issue #91's
-  acceptance criteria name explicitly. It additionally requires a
+  (`status, health_resources, preflight, start, stop, restart, update, backup,
+  rollback` — no `install`/`configure`/`restore`, which stay job-runner-only,
+  direct operations) because these are the eight operations issue #91's
+  acceptance criteria name explicitly plus the read-only `health_resources`
+  capacity snapshot added by issue #404. It additionally requires a
   `permission` object (`granted`, `policy_id`, optional `reason` and
   `requires_approval`) carrying the RBAC/ABAC decision AWCMS already made
   for this actor/operation/target. **OMES does not trust `granted: true`
@@ -846,7 +888,7 @@ transport must carry.
 
 ## 6. Capability allowlist
 
-The only operations any contract in this set can request are the 11
+The only operations any contract in this set can request are the 12
 values in `deployment.request`'s `operation` enum (§2.2). There is no
 schema, event, or field anywhere in `contracts/control-center/v1/` that
 carries a shell command, script body, or arbitrary argv. Any future

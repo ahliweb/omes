@@ -54,7 +54,7 @@ def require_safe_argv_value(field: str, value: Any) -> str:
         raise UnsafeArgvValueError(field, value)
     return value
 
-# The 11-operation allowlist. This MUST stay in sync with
+# The 12-operation allowlist. This MUST stay in sync with
 # contracts/control-center/v1/deployment.request.schema.json's `operation`
 # enum (tests/py/jobs/test_store.py asserts the two match) - #89 owns the
 # wire contract, this module owns what OMES actually does with it.
@@ -67,6 +67,7 @@ OPERATIONS = (
     "restart",
     "update",
     "status",
+    "health_resources",
     "backup",
     "restore",
     "rollback",
@@ -111,7 +112,8 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 # every `configure` job until that distinction exists.
 DESTRUCTIVE_OPERATIONS = frozenset({"restore", "rollback", "stop", "configure"})
 
-DEFAULT_AUTO_APPROVE = frozenset({"preflight", "status", "backup"})
+# `health_resources` (issue #404) is a read-only capacity snapshot, like `status`.
+DEFAULT_AUTO_APPROVE = frozenset({"preflight", "status", "health_resources", "backup"})
 
 DEFAULT_TTL_SECONDS = 3600
 DEFAULT_MAX_ATTEMPTS = 3
