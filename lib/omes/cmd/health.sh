@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # omes-help: layered health checks for Ollama, the Hermes agent/gateway, read-only inference endpoint evidence and an optional browser worker (issues #71, #79, #292, #298)
 #
-# lib/omes/cmd/health.sh - `omes health [agent|gateway|ollama|versions|ai-privacy|agent-runtime|inference-endpoint|acp|budget|browser-worker]` dispatcher.
+# lib/omes/cmd/health.sh - `omes health [agent|gateway|ollama|versions|ai-privacy|agent-runtime|inference-endpoint|acp|budget|resources|browser-worker]` dispatcher.
 #
 # Sourced by bin/omes's extension-command mechanism (lib/omes/cmd/README.md)
 # after every lib/omes/*.sh library and with global flags already parsed.
@@ -20,7 +20,7 @@ _health_py_script() {
 # _health_usage
 _health_usage() {
   cat <<'EOF'
-Usage: omes health [agent|gateway|ollama|versions|ai-privacy|agent-runtime|inference-endpoint|acp|budget|browser-worker] [options]
+Usage: omes health [agent|gateway|ollama|versions|ai-privacy|agent-runtime|inference-endpoint|acp|budget|resources|browser-worker] [options]
 
 Targets:
   agent     (default) Layered host/runtime/gateway/provider/channel
@@ -118,6 +118,20 @@ Targets:
             infrastructure; OMES enforces no spend ceiling and never
             meters model calls (issue #275, ADR-0032 rule 8).
             Options: --json  --profile-home <path>
+  resources Read-only, bounded host capacity snapshot (issue #404; the
+            `health_resources` control-job operation): CPU cores, utilisation
+            and load average; memory and swap; disk space and inodes per
+            real mounted filesystem; cumulative network counters per
+            interface; CPU/memory/restarts/uptime of running Docker
+            containers and of the hermes-gateway unit where readable; the
+            observation time, host alias (OMES_HOST_ALIAS, strict shape) and
+            OMES version. A value that cannot be read is the string
+            "unavailable", never 0. Writes nothing: --previous <file>
+            supplies an earlier snapshot to compute a delta (otherwise the
+            delta is unavailable). Output validates against
+            contracts/control-center/v1/health-resources.snapshot.schema.json.
+            Works without root. See docs/cli.md section 4.13.
+            Options: --json  --previous <snapshot.json>
   browser-worker  Read-only host-readiness evidence for an OPTIONAL,
             separately installed browser worker (issue #298): state
             (ready|degraded|blocked|unsupported|unknown) with stable reason
@@ -142,6 +156,7 @@ Environment (see docs/configuration.md, docs/ollama.md, docs/hermes-integration.
   OMES_HERMES_GATEWAY_HEALTH_URL       optional loopback-only gateway API health endpoint
   OMES_HERMES_GATEWAY_HEALTH_TOKEN_FILE  file path (never a value) holding its bearer token
   OMES_HEALTH_DISK_MIN_MB / OMES_HEALTH_MEM_MIN_MB  host-layer thresholds (default 512 / 256)
+  OMES_HOST_ALIAS               resources: non-secret host alias echoed in the snapshot (^[A-Za-z0-9][A-Za-z0-9_.:-]{0,62}$; unset => unavailable)
   OLLAMA_HOST                   endpoint (default 127.0.0.1:11434)
   OMES_OLLAMA_MODEL             model id to check (or --model)
   OMES_OLLAMA_PROFILE           capability profile: text|structured|tools|embeddings|vision|full
@@ -173,6 +188,7 @@ Exit codes: agent/gateway: 0 ready, 7 not ready. ollama: 0 ready, 7 not ready, 4
             not_applicable - see the JSON status), 2 usage error.
             acp: 0 status is ok/warn, 7 status is unknown, 2 usage error.
             budget: 0 status is ok/warn, 7 status is unknown, 2 usage error.
+            resources: 0 collection is complete/partial, 7 collection is unavailable (CPU and memory unreadable), 2 usage error.
             browser-worker: 0 ready, 7 any other state, 4 not configured (no tenant/server/worker
             id: nothing is printed to stdout), 2 usage/invalid configuration value.
 EOF
@@ -1277,6 +1293,67 @@ _health_run_budget() {
 # =============================================================================
 
 # =============================================================================
+# BEGIN omes health resources (issue #404)
+# =============================================================================
+#
+# `omes health resources` prints the read-only capacity snapshot produced by
+# lib/omes/py/health/resources.py. All logic (including the validation of the
+# produced document against its own contract) lives there; this function only
+# parses flags and forwards the exit code. It writes nothing and runs no
+# command of its own.
+
+# _health_run_resources [--json] [--previous <file>]
+_health_run_resources() {
+  local want_json=0
+  [[ "${OMES_JSON:-0}" == "1" ]] && want_json=1
+  local previous=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --json)
+        want_json=1
+        shift
+        ;;
+      --previous)
+        [[ $# -ge 2 ]] || omes_die "$OMES_EX_USAGE" "health resources: --previous requires a value"
+        previous="$2"
+        shift 2
+        ;;
+      -h | --help)
+        _health_usage
+        exit "$OMES_EX_OK"
+        ;;
+      *)
+        omes_die "$OMES_EX_USAGE" "health resources: unknown argument: $1"
+        ;;
+    esac
+  done
+
+  if ! command -v python3 >/dev/null 2>&1; then
+    log_error "health resources: python3 not found (required for lib/omes/py/health/resources.py)"
+    exit "$OMES_EX_PREFLIGHT"
+  fi
+
+  local script
+  script="$(_health_py_script resources.py)"
+  if [[ ! -r "$script" ]]; then
+    log_error "health resources: ${script} not found"
+    exit "$OMES_EX_PREFLIGHT"
+  fi
+
+  local -a py_args=()
+  [[ "$want_json" -eq 1 ]] && py_args+=(--json)
+  [[ -n "$previous" ]] && py_args+=(--previous "$previous")
+
+  local rc=0
+  python3 "$script" "${py_args[@]+"${py_args[@]}"}" || rc=$?
+  exit "$rc"
+}
+# =============================================================================
+# END omes health resources (issue #404)
+# =============================================================================
+
+# =============================================================================
 # BEGIN omes health browser-worker (issue #298) - see
 # docs/browser-worker-readiness.md
 # =============================================================================
@@ -1430,6 +1507,12 @@ cmd_health() {
   if [[ "${1:-}" == "budget" ]]; then
     shift
     _health_run_budget "$@"
+    return 0
+  fi
+
+  if [[ "${1:-}" == "resources" ]]; then
+    shift
+    _health_run_resources "$@"
     return 0
   fi
 

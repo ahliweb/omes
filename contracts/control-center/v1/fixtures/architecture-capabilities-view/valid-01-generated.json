@@ -302,6 +302,16 @@
     },
     {
       "authority": "omes",
+      "execution_semantics": "observational",
+      "id": "omes.health.resource_snapshot",
+      "implementation_status": "implemented",
+      "name": "OMES Read-Only Host Capacity Snapshot (CPU, memory, disk, inodes, network counters, container and managed-service stats; typed health_resources operation)",
+      "omes_module": "health",
+      "plane": "observability",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
       "execution_semantics": "deterministic",
       "id": "omes.host.backup",
       "implementation_status": "implemented",
