@@ -1,0 +1,1 @@
+Document proposed commercial billing readiness, provider-neutral Duitku POP and DOKU Checkout boundaries, and AWCMS integration/release gates. No runtime payment adapter or production capability is introduced. (#432)
