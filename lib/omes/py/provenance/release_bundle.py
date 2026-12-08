@@ -9,11 +9,14 @@ Produces and verifies:
   5. recovery-evidence.json
   6. security-checks.json
   7. limitations.json
-  8. SHA256SUMS
+  8. worker-compatibility-manifest.json (issue #352; integrity is this bundle's
+     SHA256SUMS and release-manifest.json, no separate signing key)
+  9. SHA256SUMS
 """
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import re
 import sys
@@ -29,6 +32,10 @@ if str(PY_ROOT) not in sys.path:
 from jobs import schema as schema_mod  # noqa: E402
 
 MANIFEST_SCHEMA_PATH = REPO_ROOT / "contracts" / "provenance" / "v1" / "release-manifest.schema.json"
+
+COMPAT_SCHEMA_PATH = REPO_ROOT / "contracts" / "compatibility" / "v1" / "worker-compatibility-manifest.schema.json"
+COMPAT_MANIFEST_NAME = "worker-compatibility-manifest.json"
+COMPAT_SIGNATURE_STATUS = "checksummed_release_bundle"
 
 HERMES_PINNED_BASELINE = "v2026.9.24"
 # Kept in sync with HERMES_BASELINE_INSTALLER_SHA256 in lib/omes/versions.sh -
@@ -137,6 +144,7 @@ def generate_slsa_provenance(
     commit_sha: str,
     release_date: str,
     ci_run_ref: str | None = None,
+    extra_subjects: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "_type": "https://in-toto.io/Statement/v1",
@@ -146,7 +154,8 @@ def generate_slsa_provenance(
                 "digest": {
                     "gitCommit": commit_sha,
                 },
-            }
+            },
+            *(extra_subjects or []),
         ],
         "predicateType": "https://slsa.dev/provenance/v1",
         "predicate": {
@@ -341,6 +350,40 @@ def scan_for_secrets(text: str) -> list[str]:
     return leaks
 
 
+def _load_compat_producer(repo_root: Path) -> Any:
+    script = repo_root / "scripts" / "generate-worker-compat-manifest.py"
+    if not script.is_file():
+        raise FileNotFoundError(f"worker compatibility manifest producer missing: {script}")
+    spec = importlib.util.spec_from_file_location("omes_gen_worker_compat_manifest", script)
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def generate_worker_compat_manifest(
+    repo_root: Path, version: str, tag: str, commit_sha: str, release_date: str
+) -> dict[str, Any]:
+    """Release-mode (`stable`) worker compatibility manifest for this bundle.
+
+    Refuses when the checkout's VERSION is not the release version, so a manifest
+    can never describe a different build than the bundle that carries it.
+    """
+    producer = _load_compat_producer(repo_root)
+    release_time = release_date if "T" in release_date else f"{release_date}T00:00:00Z"
+    manifest = producer.build_manifest(
+        repo_root, channel="stable", tag=tag, release_time=release_time, commit=commit_sha
+    )
+    if manifest["product_version"] != version:
+        raise ValueError(
+            f"VERSION {manifest['product_version']} does not match release version {version}; "
+            "generate the bundle from the release checkout"
+        )
+    errors = producer.validate_manifest(manifest)
+    if errors:
+        raise ValueError("worker compatibility manifest invalid: " + "; ".join(errors))
+    return manifest
+
+
 def generate_bundle(
     repo_root: Path,
     version: str,
@@ -366,6 +409,14 @@ def generate_bundle(
 
     files: dict[str, Path] = {}
 
+    # 0. worker-compatibility-manifest.json (issue #352): written first so the SLSA
+    # provenance can name it as a subject; it is then listed in SHA256SUMS and the
+    # release-manifest.json inventory like every other artifact (no signing key).
+    compat_manifest = generate_worker_compat_manifest(repo_root, version, tag, commit_sha, release_date)
+    wcm_path = output_dir / COMPAT_MANIFEST_NAME
+    wcm_path.write_text(json.dumps(compat_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    files[COMPAT_MANIFEST_NAME] = wcm_path
+
     # 1. sbom.json
     sbom_path = output_dir / "sbom.json"
     sbom_data = generate_sbom(repo_root, version, commit_sha)
@@ -374,7 +425,15 @@ def generate_bundle(
 
     # 2. provenance.slsa.json
     slsa_path = output_dir / "provenance.slsa.json"
-    slsa_data = generate_slsa_provenance(repo_root, version, tag, commit_sha, release_date, ci_run_ref)
+    slsa_data = generate_slsa_provenance(
+        repo_root,
+        version,
+        tag,
+        commit_sha,
+        release_date,
+        ci_run_ref,
+        extra_subjects=[{"name": COMPAT_MANIFEST_NAME, "digest": {"sha256": sha256_file(wcm_path)}}],
+    )
     slsa_path.write_text(json.dumps(slsa_data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     files["provenance.slsa.json"] = slsa_path
 
@@ -448,6 +507,7 @@ def verify_bundle(
     expected_version: str | None = None,
     expected_commit: str | None = None,
     schema_path: Path | None = None,
+    compat_schema_path: Path | None = None,
 ) -> list[str]:
     """Verifies all evidence bundle artifacts, integrity hashes, and release gates."""
     errors: list[str] = []
@@ -476,6 +536,9 @@ def verify_bundle(
             errors.append(
                 f"checksum mismatch for {fname}: expected {exp_hash}, got {actual_hash} (tampering detected)"
             )
+
+    if COMPAT_MANIFEST_NAME not in recorded_sums:
+        errors.append(f"{COMPAT_MANIFEST_NAME} is not listed in SHA256SUMS")
 
     # 2. Secret scan check
     for p in bundle_dir.iterdir():
@@ -516,6 +579,10 @@ def verify_bundle(
         except Exception as exc:  # noqa: BLE001
             errors.append(f"failed to validate release-manifest.json: {exc}")
 
+    # 3b. Worker compatibility manifest (issue #352): present, checksummed in both
+    # SHA256SUMS and release-manifest.json, and consistent with the release.
+    errors.extend(_verify_compat_manifest(bundle_dir, manifest_path, expected_version, expected_commit, compat_schema_path))
+
     # 4. Validate compatibility evidence (cannot falsely claim PASS without evidence)
     compat_path = bundle_dir / "compatibility-evidence.json"
     if compat_path.is_file():
@@ -533,3 +600,82 @@ def verify_bundle(
             errors.append(f"failed to inspect compatibility-evidence.json: {exc}")
 
     return errors
+
+
+def _verify_compat_manifest(
+    bundle_dir: Path,
+    release_manifest_path: Path,
+    expected_version: str | None,
+    expected_commit: str | None,
+    compat_schema_path: Path | None,
+) -> list[str]:
+    errors: list[str] = []
+    path = bundle_dir / COMPAT_MANIFEST_NAME
+    if not path.is_file():
+        return [f"missing {COMPAT_MANIFEST_NAME}"]
+    errors.extend(_verify_slsa_covers_manifest(bundle_dir, path))
+    try:
+        data = schema_mod.load_json(path)
+    except Exception as exc:  # noqa: BLE001
+        return [f"failed to parse {COMPAT_MANIFEST_NAME}: {exc}"]
+    if not isinstance(data, dict):
+        return [f"{COMPAT_MANIFEST_NAME} is not a JSON object"]
+
+    s_file = compat_schema_path or COMPAT_SCHEMA_PATH
+    if not s_file.is_file():
+        errors.append(f"worker compatibility manifest schema missing: {s_file}")
+    else:
+        schema_errs = schema_mod.validate(data, schema_mod.load_json(s_file)) + schema_mod.scan_for_raw_secrets(data)
+        errors.extend(f"{COMPAT_MANIFEST_NAME}: {e}" for e in schema_errs)
+
+    if data.get("channel") != "stable":
+        errors.append(f"{COMPAT_MANIFEST_NAME}: channel must be stable in a release bundle, got {data.get('channel')!r}")
+    integrity = data.get("integrity")
+    status = integrity.get("signature_status") if isinstance(integrity, dict) else None
+    if status != COMPAT_SIGNATURE_STATUS:
+        errors.append(f"{COMPAT_MANIFEST_NAME}: integrity.signature_status must be {COMPAT_SIGNATURE_STATUS}, got {status!r}")
+
+    # Must agree with the bundle's own release-manifest.json.
+    try:
+        rm = schema_mod.load_json(release_manifest_path) if release_manifest_path.is_file() else {}
+    except Exception:  # noqa: BLE001
+        rm = {}
+    if isinstance(rm, dict) and rm:
+        if data.get("product_version") != rm.get("version"):
+            errors.append(
+                f"{COMPAT_MANIFEST_NAME} productVersion mismatch: manifest {data.get('product_version')}, bundle {rm.get('version')}"
+            )
+        if data.get("release_tag") != rm.get("tag"):
+            errors.append(
+                f"{COMPAT_MANIFEST_NAME} releaseTag mismatch: manifest {data.get('release_tag')}, bundle {rm.get('tag')}"
+            )
+        if data.get("commit_sha") != rm.get("commit_sha"):
+            errors.append(f"{COMPAT_MANIFEST_NAME} commit mismatch with release-manifest.json")
+        listed = {a.get("filename"): a.get("sha256") for a in rm.get("artifacts", []) if isinstance(a, dict)}
+        if COMPAT_MANIFEST_NAME not in listed:
+            errors.append(f"{COMPAT_MANIFEST_NAME} is not listed in release-manifest.json artifacts")
+        elif listed[COMPAT_MANIFEST_NAME] != sha256_file(path):
+            errors.append(f"{COMPAT_MANIFEST_NAME} checksum mismatch against release-manifest.json (tampering detected)")
+    if expected_version and data.get("product_version") != expected_version:
+        errors.append(f"{COMPAT_MANIFEST_NAME} productVersion mismatch: expected {expected_version}, got {data.get('product_version')}")
+    if expected_commit and data.get("commit_sha") != expected_commit:
+        errors.append(f"{COMPAT_MANIFEST_NAME} commit mismatch: expected {expected_commit}, got {data.get('commit_sha')}")
+    return errors
+
+
+def _verify_slsa_covers_manifest(bundle_dir: Path, manifest_file: Path) -> list[str]:
+    slsa = bundle_dir / "provenance.slsa.json"
+    if not slsa.is_file():
+        return ["missing provenance.slsa.json (cannot confirm it covers the worker compatibility manifest)"]
+    try:
+        data = schema_mod.load_json(slsa)
+        subjects = data.get("subject", []) if isinstance(data, dict) else []
+    except Exception as exc:  # noqa: BLE001
+        return [f"failed to parse provenance.slsa.json: {exc}"]
+    digest = sha256_file(manifest_file)
+    for sub_ in subjects:
+        if isinstance(sub_, dict) and sub_.get("name") == COMPAT_MANIFEST_NAME:
+            if (sub_.get("digest") or {}).get("sha256") == digest:
+                return []
+            return [f"provenance.slsa.json subject digest for {COMPAT_MANIFEST_NAME} does not match the file (tampering detected)"]
+    return [f"provenance.slsa.json does not list {COMPAT_MANIFEST_NAME} as a subject"]
