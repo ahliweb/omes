@@ -72,6 +72,8 @@ queued -> approved -> running -> succeeded
                                              a bounded retry re-entry,
                                              not a generic reopening)
                                 -> rolled_back  (operation == rollback only)
+                                -> cancelled    (omes job cancel, only after the
+                                                 executor is proven stopped, 7.2)
 queued -> cancelled
 queued -> expired
 approved -> cancelled
@@ -89,6 +91,7 @@ approved -> expired
 | `running` | `succeeded` | operation executed and (if applicable) read-back confirmed the desired state |
 | `running` | `failed` | operation failed (any classification), or read-back mismatched/timed out |
 | `running` | `rolled_back` | operation was `rollback` AND read-back confirmed the desired state |
+| `running` | `cancelled` | `omes job cancel`, only after the recorded executor was signalled and a later read of its identity proved it gone — see §7.2 |
 | `running` | `succeeded` / `rolled_back` / `failed` | `omes job reconcile`, only for an orphaned `running` record (executor proven gone) — see §7.1; same targets as above, no new state |
 | `failed` | `running` | `omes job run` called again, only when `error.retryable` is true and `attempts < max_attempts` (default 3) |
 
@@ -98,13 +101,15 @@ retryable and attempts remain — see §6.
 
 A `running` record whose executor has died is not left in `running`
 forever: `omes job reconcile` (§7.1) moves it to a terminal state using only
-the transitions already in this table. No new state exists.
+the transitions `running -> succeeded | failed | rolled_back`. No new state
+exists.
 
-`omes job cancel` never accepts a `running` job: a synchronous
-`bin/omes` subprocess call cannot be safely interrupted mid-mutation
-without risking a half-applied state, so cancellation is only offered
-before execution starts. This is a documented limitation, not an
-oversight.
+`omes job cancel` on a `running` job (issue #395, §7.2) is the one path to
+`running -> cancelled`. It records the intent, stops only the recorded
+executor and reports `cancelled` only after read-back proves it stopped;
+otherwise the job stays `running` and the result is `failed` /
+`outcome_unknown`. `store.cancel()` itself still rejects `running`: the
+primitive is only for `queued`/`approved` jobs, where nothing executes.
 
 ## 4. Approval policy
 
@@ -114,7 +119,7 @@ included conservatively: OMES cannot yet distinguish a benign
 configuration change from an "uninstall-like" one, so every `configure`
 job requires approval until that distinction exists.
 
-`OMES_JOBS_AUTO_APPROVE` (default `preflight,status,backup`) is an
+`OMES_JOBS_AUTO_APPROVE` (default `preflight,status,health_resources,backup`) is an
 explicit, documented allowlist of operation names `omes job run` may
 auto-approve directly from `queued`. An operation in the destructive set
 is **never** auto-approvable regardless of this variable's contents —
@@ -185,6 +190,7 @@ literal mapping, never built from request fields:
 |---|---|---|
 | `preflight` | `check --json` | none (read-only) |
 | `status` | `status --json` | none (read-only) |
+| `health_resources` | `health resources --json` | none (read-only; issue #404) |
 | `backup` | `backup --json --yes` | `status --json` |
 | `restore` | `restore --json --yes [--from <backup_id>]` | `status --json` |
 | `rollback` | `restore --json --yes --from <rollback_ref>` | `status --json` |
@@ -343,11 +349,159 @@ exit 1; a record with a missing `tenant_id` never matches.
 `OMES_JOBS_SERVER_ID` stays optional and, when set, applies the same
 skip/refuse rule to `target.server_id`.
 
-Confirmed cancellation of a `running` job (intent versus verified stop) is
-Not implemented yet (tracked in [#395](https://github.com/ahliweb/omes/issues/395));
-`omes job cancel` still rejects `running`. `reconcile` is operator-invoked:
-nothing runs it automatically (no timer, boot hook or daemon ships with it),
-and no issue currently owns adding one.
+### 7.2 Confirmed cancellation of a `running` job (issue #395)
+
+Status: **Implemented** (`lib/omes/py/jobs/cancel.py`, the cancellation
+support in `lib/omes/py/jobs/runner.py`). Out of scope: cancelling a Hermes
+agent run (Hermes-owned) and any AWCMS screen for it.
+
+`omes job cancel <job-id> --actor <id> [--json]` dispatches on the job's state:
+`queued`/`approved` jobs are cancelled exactly as before (nothing executes);
+a `running` job goes through `cancel.cancel_running()`. The principle is the
+one reconcile uses: **intent is not a stop, and a signal is not a stop.**
+
+**Identity.** The executor is the process recorded by `runner.run()` as
+`record["runner"]` (§7.1): `pid`, `boot_id`, `pid_start_ticks`, plus
+`cancel_support` (new in #395, see below). `cancel` signals that one process,
+and only while all of this still holds at the moment of signalling:
+
+1. the record carries a complete identity: `pid > 1`, a boot id and a start
+   time (a record written before start times were recorded is never
+   signalled);
+2. the current boot id equals the recorded one;
+3. the pid is not this process, its parent or any ancestor of it (read from
+   `/proc/<pid>/stat`), and never `0`, `1` or a negative number: only a
+   positive pid is ever passed to the kernel, never a process group;
+4. the process exists, is not a zombie, and the start time in
+   `/proc/<pid>/stat` field 22 equals `pid_start_ticks`;
+5. the executor declared `cancel_support >= 1` (it stops its own child on
+   SIGTERM; an older runner would die on SIGTERM and orphan the command it
+   started, so it is never signalled).
+
+Delivery is TOCTOU-safe: a pidfd is opened first, then the boot id and start
+time are read again, and the signal goes through the pidfd
+(`signal.pidfd_send_signal`), which names that exact process and cannot hit a
+recycled pid. If the process died and its pid was reused in between, the start
+times differ and nothing is sent. There is no `os.kill` fallback: without pidfd
+support nothing is signalled. The signal is always **SIGTERM**. There is
+**no SIGKILL escalation against the executor**; the conservative default is to
+report `outcome_unknown` instead (decision recorded in #395). Identity is
+re-read after the signal, never inferred from the signal call succeeding.
+
+**What the executor does on SIGTERM.** While `runner.run()` executes a job,
+SIGTERM does not mean "die now". The handler (installed before the record is
+saved as `running`, restored afterwards, main thread only) only sets a flag; the
+runner then sends SIGTERM to **its own direct child** (the `bin/omes` command it
+spawned, never a pid read from a record and never a process group), escalates to
+SIGKILL against that same child after `CHILD_TERM_GRACE_SECONDS` (5 s), and
+raises `RunCancelledError` **without writing the record**. `omes job run` prints
+that the run was stopped and exits 1; `omes worker poll` reports the run as
+failed to the Control Center. Grandchildren spawned by `bin/omes` itself are not
+signalled (see "Remaining gaps").
+
+**State machine of `cancel_running()`** (the record only changes state on the
+`cancelled` edge; every other edge leaves it `running`, except step 4 where
+reconciliation decides):
+
+| Step | Condition | Result |
+|---|---|---|
+| 1 | Tenant scope (default-deny, same resolver as `submit`/`reconcile`, §9) | `tenant_not_configured` / `cross_tenant_rejected`, exit 1, nothing read back, written or audited; a non-`running` job is `InvalidTransitionError` |
+| 2 | Intent | `cancellation = {status: "requested", requested_at, requested_by, signal}` saved and audited (`cancel_requested`) **before** anything is signalled |
+| 3 | Identity unverifiable (rules 1-5 above, unreadable `/proc`, protected pid, unsupported pidfd, signal denied) | no signal; `cancellation.status = "refused"`, audit `cancel_refused`; result `failed` / `outcome_unknown`, not retryable; record stays `running` |
+| 4 | Executor already gone (boot id changed, pid absent, pid reused, zombie) | nothing was stopped, so **not** reported `cancelled` (the operation may have completed): `cancellation.status = "executor_already_gone"` and the existing §7.1 read-back reconciliation decides (`succeeded` / `failed` + `reconciliation_mismatch` or `outcome_unknown`); result `reconciled` |
+| 5 | Executor alive, identity matches exactly | verified SIGTERM; `cancellation.status = "signalled"`, audit `cancel_signal_sent` |
+| 6 | Bounded wait (`OMES_JOBS_CANCEL_WAIT_SECONDS`, default 30, max 300) re-reading identity every 0.2 s; stops as soon as the executor is proven gone | proven gone: re-read the record, and if still `running` under the same runner, `running -> cancelled` (`cancelled` audit entry, `cancellation.status = "stopped"`, `verified_by`, `verified_at`, `partial_effects_possible`, `previous_runner`); a record that moved on meanwhile is returned `unchanged`, never overwritten. Still alive at the deadline: `cancellation.status = "stop_unconfirmed"`, audit `cancel_not_confirmed`; result `failed` / `outcome_unknown`, retryable (run `omes job cancel` again); record stays `running` |
+
+A timeout is never success, the passage of time is never evidence, and a
+process that may still be executing is never recorded as terminal.
+`cancelled` means **the executor stopped**, not that the host is unchanged: for
+an operation that mutates (`backup`, `restore`, `rollback`; the ones with a
+read-back command) `cancellation.partial_effects_possible` is `true` and an
+operator reviews the result with `omes status` (and, if needed, `omes restore`
+from a backup), exactly as for an orphan reconciled to `outcome_unknown`.
+
+**Exit codes and output.** Exit 0 only when the job is `cancelled` after a
+verified stop; exit 1 for every other outcome (not proven stopped, executor
+already gone and reconciled, job moved on, tenant refusal). With `--json`,
+stdout is `{"job_id", "outcome": "cancelled" | "failed" | "reconciled" |
+"unchanged", "state", "reason", "error", "cancellation"}`; `error` is
+`{"code": "outcome_unknown", "message", "retryable"}` when the stop was not
+proven. The executor's pid and boot id are not echoed in the result (they stay
+in the local record and the audit entry). Tenant scope applies to the
+`running` path only; cancelling a `queued`/`approved` job keeps its existing
+behavior.
+
+**Interaction with `omes job reconcile`.** A `requested` or `signalled`
+cancellation younger than `OMES_JOBS_CANCEL_WAIT_SECONDS + 60` s is
+"in progress": reconcile leaves that record alone (`cancellation_in_progress`)
+so the two cannot race for it. A stale intent (the cancelling process died)
+stops counting after that window and reconcile then resolves the record
+normally. This is a re-check, not a lock (the store has no file locking, §7.1):
+a write landing between a re-read and a save is not excluded.
+
+**Remaining gaps.** Cancelling stops the runner and its direct child only;
+grandchildren that `bin/omes` itself spawned are not signalled and may finish
+the mutation (hence `partial_effects_possible`). A job whose runner was started
+before #395 has no `cancel_support` and is never signalled: it reports
+`outcome_unknown` and is left to `omes job reconcile` once it ends.
+
+### 7.3 Automatic reconcile: opt-in systemd user timer (issue #395)
+
+Status: **Implemented**, **off by default**
+(`modules/job-reconcile-timer/module.sh`). Nothing in a profile installs it
+(`MODULE_PROFILES` is empty), no daemon or boot hook ships with OMES, and
+`omes install` of any profile leaves it absent. It only ever runs
+`omes job reconcile` (§7.1): it never runs, cancels or signals a job.
+
+Opt in (user scope, no root, no `sudo`):
+
+```bash
+OMES_JOBS_TENANT_ID=<tenant> omes install --module job-reconcile-timer --dry-run
+OMES_JOBS_TENANT_ID=<tenant> omes install --module job-reconcile-timer
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OMES_JOBS_TENANT_ID` | none, **required** | Written to `~/.config/omes/job-reconcile.env` (mode 0600). Reconcile is tenant-scoped and default-deny (#318), so the module refuses to install a timer that would refuse on every run. |
+| `OMES_JOBS_SERVER_ID` | unset | Optional, written to the same file. |
+| `OMES_STATE_DIR` | unset | If set when installing, written so the unit reads the same job store as your shell. |
+| `OMES_JOB_RECONCILE_INTERVAL_MIN` | `15` | Minutes between runs, integer 5-1440. The cadence is deliberately conservative: reconcile is cheap, but it re-runs a read-back for each provable orphan. |
+
+What it manages, all under the invoking user's home, each carrying a marker
+line `# Managed by OMES (module job-reconcile-timer, issue #395)...`:
+
+- `~/.config/systemd/user/omes-job-reconcile.service` (`Type=oneshot`,
+  `ExecStart=<OMES_ROOT>/bin/omes job reconcile --actor omes-job-reconcile-timer`,
+  `NoNewPrivileges=yes`, `PrivateTmp=yes`, `TimeoutStartSec=15min`);
+- `~/.config/systemd/user/omes-job-reconcile.timer`
+  (`OnBootSec=5min` doubles as the boot hook, then `OnUnitInactiveSec=<interval>min`);
+- `~/.config/omes/job-reconcile.env`.
+
+`module_check` is read-only and refuses to continue when the tenant or any value
+is invalid or when a same-named file without the marker exists. `module_apply` is
+idempotent: it rewrites a file only when its content differs, reloads systemd
+only after a change, and enables the timer only if it is not already enabled and
+active. `module_verify` checks the three files and that the timer is enabled and
+active. A user timer only fires while the user has a session; the module does
+not enable lingering (on a headless host that stays an operator decision,
+`loginctl enable-linger <user>`).
+
+**Rollback (documented and tested with shims).** Either run the module's
+rollback (`omes uninstall --module job-reconcile-timer`, add `--dry-run` to preview) or by hand:
+
+```bash
+systemctl --user disable --now omes-job-reconcile.timer
+rm -f ~/.config/systemd/user/omes-job-reconcile.timer \
+      ~/.config/systemd/user/omes-job-reconcile.service \
+      ~/.config/omes/job-reconcile.env
+systemctl --user daemon-reload
+```
+
+The module's rollback disables the timer and removes only files that still carry
+the OMES marker (a same-named file you wrote is left in place with a warning).
+It never touches the job store, job records or the audit log, signals nothing,
+and lets a reconcile run already in progress finish. Reconciling manually with
+`omes job reconcile` keeps working with or without the timer.
 
 ## 8. Idempotency and audit
 
@@ -358,7 +512,9 @@ and no issue currently owns adding one.
   audit entry — the operation is never executed twice for the same key.
 - Every transition (`submitted`, `replayed`, `approved`, `run_started`,
   `succeeded`, `failed`, `rolled_back`, `cancelled`, `expired`,
-  `reconciled_orphan`) is
+  `reconciled_orphan`, and for a running-job cancellation, §7.2, also
+  `cancel_requested`, `cancel_signal_sent`, `cancel_refused` and
+  `cancel_not_confirmed`) is
   appended to `audit.jsonl` as one hash-chained line
   (`entry["line_hash"] = sha256(json.dumps(entry_without_hash,
   sort_keys=True) + prev_hash)`), so any rewrite of an earlier line is

@@ -42,6 +42,7 @@
       "type": "string",
       "enum": [
         "status",
+        "health_resources",
         "preflight",
         "start",
         "stop",

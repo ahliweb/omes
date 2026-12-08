@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import correlation, reconcile, runner, schema, store
+from . import cancel, correlation, reconcile, runner, schema, store
 
 EX_OK = 0
 EX_ERROR = 1
@@ -117,6 +117,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     except store.JobsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EX_ERROR
+    except runner.RunCancelledError as exc:
+        # SIGTERM from `omes job cancel` (issue #395): the command was stopped
+        # and the record is intentionally left `running`; the canceller
+        # verifies this process is gone and records `cancelled`.
+        if args.json:
+            _print_json({"job_id": args.job_id, "state": "running", "interrupted": "cancellation_requested"})
+        print(f"{args.job_id}: stopped on a cancellation request ({exc}); `omes job cancel` records the outcome", file=sys.stderr)
+        return EX_ERROR
     if args.json:
         _print_json(_job_summary(record))
     else:
@@ -149,9 +157,44 @@ def cmd_list(args: argparse.Namespace) -> int:
     return EX_OK
 
 
+def _cancel_running(args: argparse.Namespace, record: dict) -> int:
+    """`omes job cancel` on a `running` job (issue #395). Exit 0 only when the
+    job is `cancelled` after the executor was proven stopped; exit 1 for every
+    other outcome (not proven stopped, executor already gone and reconciled,
+    job moved on, tenant refusal)."""
+    try:
+        result = cancel.cancel_running(record, actor=args.actor)
+    except store.TenantNotConfiguredError as exc:
+        if args.json:
+            _print_json({"error": "tenant_not_configured", "reason": str(exc)})
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return EX_ERROR
+    except store.CrossTenantError as exc:
+        if args.json:
+            _print_json({"error": "cross_tenant_rejected", "reason": str(exc)})
+        else:
+            print(f"error: {exc}", file=sys.stderr)
+        return EX_ERROR
+    except store.JobsError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EX_ERROR
+    if args.json:
+        _print_json(result)
+    elif result["outcome"] == "cancelled":
+        print(f"{result['job_id']}: cancelled by {args.actor} (executor stop verified)")
+    else:
+        print(f"{result['job_id']}: not cancelled: {result['outcome']} (state={result['state']}, {result['reason']})")
+        if result.get("error"):
+            print(f"  {result['error']['code']}: {result['error']['message']}", file=sys.stderr)
+    return EX_OK if result["outcome"] == "cancelled" else EX_ERROR
+
+
 def cmd_cancel(args: argparse.Namespace) -> int:
     try:
         record = store.load_job(args.job_id)
+        if record.get("state") == "running":
+            return _cancel_running(args, record)
         store.cancel(record, actor=args.actor)
     except store.JobsError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -295,7 +338,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_list.add_argument("--json", action="store_true")
     p_list.set_defaults(func=cmd_list)
 
-    p_cancel = sub.add_parser("cancel", help="cancel a queued/approved job")
+    p_cancel = sub.add_parser(
+        "cancel",
+        help="cancel a queued/approved job, or stop a running one (reports cancelled only after the executor is proven stopped)",
+    )
     p_cancel.add_argument("job_id")
     p_cancel.add_argument("--actor", required=True)
     p_cancel.add_argument("--json", action="store_true")

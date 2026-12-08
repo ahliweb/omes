@@ -39,6 +39,8 @@
 16. [Upstream-first ownership and architecture boundaries](#16-upstream-first-ownership-and-architecture-boundaries)
 17. [AI data privacy and model-boundary architecture](#17-ai-data-privacy-and-model-boundary-architecture)
 18. [Layered reference architecture and deterministic execution boundary](#18-layered-reference-architecture-and-deterministic-execution-boundary)
+19. [Multi-agent control patterns (epic #269)](#19-multi-agent-control-patterns-epic-269)
+20. [Linux security intelligence boundary (proposed, epic #375)](#20-linux-security-intelligence-boundary-proposed-epic-375)
 
 ---
 
@@ -1199,6 +1201,12 @@ and only with the explicit `--active-probe` flag sends one fixed synthetic chat 
 same vetted destination path, plus, only with `--probe-tool-call` / `--probe-stream`, one fixed tool-call and one
 fixed streaming request ([#354](https://github.com/ahliweb/omes/issues/354);
 [docs/ai-inference-serving-architecture.md §3.2](ai-inference-serving-architecture.md)).
+A typed, read-only host capacity snapshot is implemented as `omes health resources` and the
+`health_resources` control-job operation ([#404](https://github.com/ahliweb/omes/issues/404); capability
+`omes.health.resource_snapshot`, observability plane, authority `omes`; see
+[lib/omes/py/health/resources.py](../lib/omes/py/health/resources.py) and
+[docs/control-center-contracts.md §2.4a](control-center-contracts.md)): it reads `/proc`, `statvfs`, `docker stats` and
+`systemctl show` only, writes nothing, and reports unreadable values as `unavailable`, never zero.
 The full policy, regulatory context, standards mapping, and examples are in
 [docs/ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md).
 
@@ -1504,7 +1512,7 @@ The statement in §18.2 is unchanged: OMES does not mediate all Hermes-native to
 |---|---|---|
 | Coordinator/worker delegation and model tiering | Hermes | Delegated upstream; per-task model parameter absent at the pinned baseline (separate Hermes profiles per worker tier is the ADAPT path; OMES does not route models). Read-only configured-limits posture check implemented as `omes health agent-runtime` ([#270](https://github.com/ahliweb/omes/issues/270)); it reports configured, not effective, values |
 | Agent-run durability and restart (`unknown`) | Hermes | Delegated upstream; the OMES observer consumes `UNKNOWN` as terminal non-success (#271, implemented) |
-| Orphaned host-job reconciliation | OMES | Implemented (#271): `omes job reconcile`, executor identity instead of a lease; confirmed cancellation of running jobs and automatic invocation not implemented (tracked in [#395](https://github.com/ahliweb/omes/issues/395)) |
+| Orphaned host-job reconciliation | OMES | Implemented (#271): `omes job reconcile`, executor identity instead of a lease. Implemented (#395): confirmed cancellation of a `running` job (`omes job cancel` signals only the recorded executor and reports `cancelled` only after read-back proves it stopped, else `failed`/`outcome_unknown`; `docs/jobs.md` §7.2) and an opt-in, off-by-default systemd user timer that runs `omes job reconcile` (`modules/job-reconcile-timer`, `docs/jobs.md` §7.3) |
 | Cross-plane correlation/trace envelope | OMES contract (observability plane) | Contract, validator and deterministic convergence reducer implemented (`contracts/observability/v1/correlation-envelope.schema.json`, `lib/omes/py/observability/envelope.py`, capability `omes.observability.correlation_envelope`); evidence only, never authority. OMES-side ID propagation through job, audit and worker-result flows and a job-record envelope projection implemented ([#356](https://github.com/ahliweb/omes/issues/356)); an envelope store, other producers and the AWCMS side: Not implemented yet (tracked in [#356](https://github.com/ahliweb/omes/issues/356)) |
 | ACP (inbound) | Hermes | Delegated upstream (`hermes acp`); read-only configured tool-surface posture implemented as `omes health acp` ([#273](https://github.com/ahliweb/omes/issues/273)); live session exposure is not observable and is reported as unknown |
 | ACP (outbound client) | Hermes | Deferred to upstream proposal [hermes-agent#5257](https://github.com/NousResearch/hermes-agent/issues/5257) |
@@ -1514,6 +1522,97 @@ The statement in §18.2 is unchanged: OMES does not mediate all Hermes-native to
 | Mission Control projection | AWCMS | Not implemented yet (tracked in [#277](https://github.com/ahliweb/omes/issues/277)) |
 
 Threats for these patterns are recorded as `MA-01`..`MA-11` in [docs/threat-model.md](threat-model.md). Standards references in ADR-0032 are alignment only; no compliance or certification is claimed.
+
+## 20. Linux security intelligence boundary (proposed, epic #375)
+
+> **Status: proposed. Not implemented yet (tracked in #377-#385).** No collector, sanitiser, detection rule, analyst profile or projection exists in this repository. This section records the boundary decided by [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision) so later code cannot widen it silently. The capability entries are registered as `staged`, `optional_external` or `logical_boundary` in `architecture/capabilities.json` (eleven entries with ids `*.security.*`, `hermes.agent.security_analyst` and `boundary.security.database_content_denial`).
+
+### 20.1 Ownership
+
+| Concern | Plane | Authority | Status |
+|---|---|---|---|
+| Host posture collector, sanitiser, access adapter, deterministic rules, typed contracts, remediation proposal contract | Host control and observability | OMES | Not implemented yet (tracked in #377, #378, #379, #380, #381, #383) |
+| Security analyst profile and skill, tool execution, model and provider routing | Agent runtime | Hermes | Not implemented yet (tracked in #382) |
+| Cybersecurity reference corpus and retrieval service | Tool and data (logical boundary) | External publisher and specialised service; never OMES (R4) | Not implemented yet (tracked in #382) |
+| External sensor and SIEM alerts (for example Falco, Wazuh) | Observability | External; optional | Not implemented yet (tracked in #381); never shipped as core (R7) |
+| Review queue, approvals, tenant scope, audit, projections, `/admin/omes/*` screens | Business and governance | AWCMS (`ahliweb/awcms`) | Not implemented yet (tracked in #383, #384) |
+| Database-content isolation of collector and analyst identities | Infrastructure | The OS and platform (OMES installs and verifies the units) | Not implemented yet (tracked in #380) |
+
+### 20.2 Operational data flow
+
+```mermaid
+flowchart LR
+    subgraph Host["Monitored host (OMES host-control plane)"]
+        OS["OS interfaces: packages, services, sockets, firewall"] --> Col["Collector: non-root, read-only, allowlisted sources"]
+        Prx["Reverse proxy or application access logs: operator-created metadata fields"] --> Adp["Access adapter"]
+        Col --> San["Sanitiser: closed schema, pseudonymise, classify"]
+        Adp --> San
+        San -- "unknown or forbidden: reject" --> Rej["Reject counter only, no raw bytes"]
+        San --> Det["Deterministic detection rules"]
+        San --> Pol["Existing egress_policy evaluator, 20 pinned reason codes"]
+        Det --> Fnd["Findings: ATTEMPT or INDICATOR"]
+    end
+    DB[("Operational database, backups, app content, secrets, bodies")]
+    Col -. "denied: no client, credential, route, volume or socket" .-> DB
+    Pol -- "allow codes only" --> Her["Hermes analyst profile (agent-runtime plane)"]
+    Her <--> Rag["External version-pinned corpus (untrusted content)"]
+    Fnd --> Loc["Local evidence, optional bounded store"]
+    Fnd -- "pull worker; blocked until issue 362 is closed with AWCMS verification" --> Awc["AWCMS: review queue, approvals, projections"]
+    Her -- "advisory text only" --> Awc
+    Awc -- "approved typed operation-request, existing safe operations only" --> Job["OMES job runner: check, apply, verify, rollback"]
+```
+
+Reading the diagram: the dotted edge to the database is a **denied** path, not a data flow. Nothing leaves the host except through the sanitiser and the existing egress evaluator, and nothing mutates the host except through the typed job boundary after human approval.
+
+### 20.3 Host posture versus application-access telemetry
+
+| Aspect | Host posture telemetry (#378) | Application-access telemetry (#379) |
+|---|---|---|
+| Source | OS interfaces read by an OMES-managed collector (package and kernel versions, unit states, listening sockets, firewall state, container posture via an approved read-only API) | An application or reverse proxy writes structured access metadata; OMES reads only allowlisted fields |
+| Who controls the content | OMES and the operating system | The application or proxy; therefore **attacker-influenced** (hostile log text, spoofed forwarded headers) |
+| Privacy class | Mostly INTERNAL | Contains identifying network metadata (source address); CONFIDENTIAL until minimised ([security.md §8.12](security.md#812-linux-security-intelligence-controls-proposed-epic-375)) |
+| Database relation | Port and process state only, observed from the OS | Never reads the application's database or request bodies; a route template replaces the literal path |
+| What a detection means | Posture drift or exposure | An `INDICATOR`; a WAF SQL-injection alert without payload or database access cannot confirm exploitation or data theft |
+
+### 20.4 Trust boundaries
+
+The boundaries `TB19`..`TB24` are defined in [docs/threat-model.md §3](threat-model.md#3-trust-boundaries) (collector to host, telemetry source to sanitiser, sanitiser to Hermes and cloud, retrieval corpus to analyst, analyst to approval, remote worker to AWCMS). Each has default-deny semantics: schema and evidence, tool and data, cloud and host ([ADR-0037 rule 5a](adr/0037-security-intelligence-zero-database-access-boundary.md)).
+
+### 20.5 Two authority boundaries
+
+1. **OMES host jobs** are typed, allowlisted and verified. A finding may propose only an operation that already exists in the safe-operation allowlist; C1 and C2 apply to any proposal contract.
+2. **Hermes-native tools** (channels, shell, browser, file tools, MCP) are Hermes authority. OMES does not mediate all Hermes-native tool execution (§18.2) and cannot intercept arbitrary Hermes channel calls. The analyst's tool allowlist is a Hermes profile setting; OMES reports only what a supported interface exposes and reports the rest as `unknown`.
+
+### 20.6 Evidence produced at each step
+
+| Step | Evidence | Owner | Notes |
+|---|---|---|---|
+| Collection | `collector-posture`: policy hash, source list, freshness, unsupported-source reasons | OMES | Not implemented yet (tracked in #378) |
+| Sanitising | `privacy-evidence`: counts by outcome and reason code; no raw bytes | OMES | Not implemented yet (tracked in #380) |
+| Detection | `security-finding`: detector id and version, evidence pointer, severity, confidence, provenance | OMES | Not implemented yet (tracked in #377, #381) |
+| Analysis | `recommendation` (advisory): hypothesis, evidence references, citations, uncertainty | Hermes produces; OMES contract validates | Not implemented yet (tracked in #377, #382) |
+| Review and approval | Review decision, approval reference, audit | AWCMS | Not implemented yet (tracked in #383, #384) |
+| Action | Existing job evidence with `correlation_id` | OMES | Existing job runner; remote path blocked by #362; trace continuity tracked in #356 |
+
+### 20.7 Failure modes
+
+Unknown, stale, unsupported or blocked is never reported healthy.
+
+| Failure | Expected behavior |
+|---|---|
+| Collector stops or a source goes silent | Evidence ages to `stale`, then `unknown`; no "all clear" |
+| A source needs more privilege than the unit has | Marked `unsupported`; degrade; no escalation |
+| Sanitiser rejects an event (unknown key, secret shape, oversize, skew, cardinality) | Event dropped; only a bounded counter survives; a reject spike is itself a finding |
+| Scope revoked or expired, or policy stale | Collection stops; fail closed |
+| Egress evaluator returns a deny code or the destination is unknown | No model call; deterministic findings remain available |
+| Retrieval service or model unavailable | Rules-only output; analyst status `INSUFFICIENT_EVIDENCE`, never a fabricated answer |
+| Retrieved text or log text tries to instruct the analyst | Treated as data; refused or flagged |
+| AWCMS unreachable | Local bounded evidence only; no retry storm, bounded backoff |
+| Worker signing not verified end to end (#362) | Remote telemetry and remediation blocked; local alerting continues |
+| Local store reaches its quota | Oldest sanitised records are pruned; the store never grows beyond the configured bound |
+| An action times out or is accepted asynchronously | Reconciled by read-back; never reported as success from the timeout |
+
+Threats for this boundary are `SI-01`..`SI-14` in [docs/threat-model.md §5.z3](threat-model.md#5z3-linux-security-intelligence-threat-delta-issue-376-adr-0037); standards references are alignment only and no compliance or certification is claimed ([ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md)).
 
 <!-- OMES-MERMAID: docs/architecture.md -->
 

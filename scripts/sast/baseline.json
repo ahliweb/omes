@@ -179,9 +179,9 @@
     {
       "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",
       "path": "lib/omes/py/jobs/runner.py",
-      "fingerprint": "83329e82341c589bcc8e4974994d06a077cac66d80d2c684c340a1a01b33c1bc",
-      "reason": "Adoption baseline 2026-11-30: subprocess call with an argv list and no shell=True (the repository has no shell=True call); the argv is not a literal, which this audit rule flags. Pending owner review.",
-      "line": 147
+      "fingerprint": "fb021cd7138445aea02d253e3d335307ccf6a7a2327b61abaae611bc3890a51f",
+      "reason": "Replaces the adoption-baseline entry for the subprocess.run call at the former line 147 (issue #395, owner decision 2026-12-08): the same bin/omes exec site now uses subprocess.Popen with an argv list and no shell=True, so the runner can stop its own child gracefully on cancellation; the argv is not a literal, which this audit rule flags.",
+      "line": 195
     },
     {
       "rule": "upstream.python.lang.security.audit.dangerous-subprocess-use-audit",

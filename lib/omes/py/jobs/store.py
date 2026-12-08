@@ -54,7 +54,7 @@ def require_safe_argv_value(field: str, value: Any) -> str:
         raise UnsafeArgvValueError(field, value)
     return value
 
-# The 11-operation allowlist. This MUST stay in sync with
+# The 12-operation allowlist. This MUST stay in sync with
 # contracts/control-center/v1/deployment.request.schema.json's `operation`
 # enum (tests/py/jobs/test_store.py asserts the two match) - #89 owns the
 # wire contract, this module owns what OMES actually does with it.
@@ -67,6 +67,7 @@ OPERATIONS = (
     "restart",
     "update",
     "status",
+    "health_resources",
     "backup",
     "restore",
     "rollback",
@@ -95,7 +96,10 @@ TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "expired", "rol
 TRANSITIONS: dict[str, frozenset[str]] = {
     "queued": frozenset({"approved", "cancelled", "expired"}),
     "approved": frozenset({"running", "cancelled", "expired"}),
-    "running": frozenset({"succeeded", "failed", "rolled_back"}),
+    # `running -> cancelled` is reachable ONLY through cancel.cancel_running()
+    # (issue #395), after the recorded executor was proven stopped; nothing in
+    # runner.py or reconcile.py uses it.
+    "running": frozenset({"succeeded", "failed", "rolled_back", "cancelled"}),
     "succeeded": frozenset(),
     "failed": frozenset({"running"}),  # retry re-entry only; runner.py gates this on error.retryable and attempts
     "cancelled": frozenset(),
@@ -111,7 +115,8 @@ TRANSITIONS: dict[str, frozenset[str]] = {
 # every `configure` job until that distinction exists.
 DESTRUCTIVE_OPERATIONS = frozenset({"restore", "rollback", "stop", "configure"})
 
-DEFAULT_AUTO_APPROVE = frozenset({"preflight", "status", "backup"})
+# `health_resources` (issue #404) is a read-only capacity snapshot, like `status`.
+DEFAULT_AUTO_APPROVE = frozenset({"preflight", "status", "health_resources", "backup"})
 
 DEFAULT_TTL_SECONDS = 3600
 DEFAULT_MAX_ATTEMPTS = 3
@@ -564,6 +569,10 @@ def approve(record: dict[str, Any], actor: str, root: Path | None = None, note: 
 
 
 def cancel(record: dict[str, Any], actor: str, root: Path | None = None, note: str = "") -> None:
+    """Cancels a `queued`/`approved` job (nothing is executing). A `running`
+    job is NOT cancelled here: stopping its executor needs identity checks,
+    a signal and read-back proof, which live in `cancel.cancel_running()`
+    (issue #395); this primitive keeps rejecting `running`."""
     if record["state"] not in ("queued", "approved"):
         raise InvalidTransitionError(record["state"], "cancelled")
     from_state = record["state"]

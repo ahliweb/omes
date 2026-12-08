@@ -66,6 +66,37 @@ class TestNotImplementedOperations(RunnerTestBase):
         self.assertEqual(updated["error"]["code"], "not_implemented")
 
 
+class TestHealthResourcesOperation(RunnerTestBase):
+    """Issue #404: `health_resources` is a read-only, fixed-argv, auto-approvable operation."""
+
+    def test_argv_is_a_fixed_literal_with_no_record_derived_value(self):
+        record = make_request(operation="health_resources")
+        record["backup_id"] = "bk-1"
+        record["rollback_ref"] = "20260101T000000Z"
+        self.assertEqual(runner.build_argv(record), ["health", "resources", "--json"])
+        runner._reject_option_like_argv(runner.build_argv(record))  # every token is a known fixed token
+        self.assertIsNone(runner.readback_argv(record))  # read-only: nothing to verify
+
+    def test_is_read_only_and_auto_approvable_like_status(self):
+        self.assertIn("health_resources", store.OPERATIONS)
+        self.assertTrue(store.can_auto_approve("health_resources"))
+        self.assertFalse(store.is_destructive("health_resources"))
+
+    def test_run_executes_the_fixed_command_and_succeeds_without_a_readback(self):
+        record, _ = store.submit(make_request(operation="health_resources"), root=self.root)
+        fake = {"ok": True, "timed_out": False, "duration_seconds": 0.1, "exit_code": 0, "parsed": {"kind": "health_resources"}, "output_tail": "{}"}
+        with mock.patch.object(runner, "_run_argv", return_value=fake) as run_argv:
+            updated = runner.run(record, actor="op-1", root=self.root)
+        run_argv.assert_called_once_with(["health", "resources", "--json"])
+        self.assertEqual(updated["state"], "succeeded")
+        self.assertNotIn("readback", updated["evidence"])
+
+    def test_worker_advertises_the_capability(self):
+        from jobs import worker
+
+        self.assertIn("health_resources", worker.SUPPORTED_CAPABILITIES)
+
+
 class TestApprovalGate(RunnerTestBase):
     def test_run_on_queued_non_destructive_auto_approves(self):
         record, _ = store.submit(make_request(operation="status"), root=self.root)
@@ -105,18 +136,20 @@ class TestDefensiveArgvValidation(RunnerTestBase):
     def test_option_like_backup_id_never_reaches_a_real_subprocess_call(self):
         record = self._stored_record_bypassing_schema(backup_id="--yes")
         store.approve(record, actor="approver-1", root=self.root)
-        with mock.patch("subprocess.run") as subprocess_run_mock:
+        with mock.patch("subprocess.run") as subprocess_run_mock, mock.patch("subprocess.Popen") as subprocess_popen_mock:
             updated = runner.run(record, actor="op-1", root=self.root)
         subprocess_run_mock.assert_not_called()
+        subprocess_popen_mock.assert_not_called()
         self.assertEqual(updated["state"], "failed")
         self.assertEqual(updated["error"]["code"], "invalid_argument")
 
     def test_option_like_rollback_ref_never_reaches_a_real_subprocess_call(self):
         record = self._stored_record_bypassing_schema(operation="rollback", rollback_ref="-rf")
         store.approve(record, actor="approver-1", root=self.root)
-        with mock.patch("subprocess.run") as subprocess_run_mock:
+        with mock.patch("subprocess.run") as subprocess_run_mock, mock.patch("subprocess.Popen") as subprocess_popen_mock:
             updated = runner.run(record, actor="op-1", root=self.root)
         subprocess_run_mock.assert_not_called()
+        subprocess_popen_mock.assert_not_called()
         self.assertEqual(updated["state"], "failed")
         self.assertEqual(updated["error"]["code"], "invalid_argument")
 
