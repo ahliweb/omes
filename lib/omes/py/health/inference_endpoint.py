@@ -24,8 +24,8 @@ Standard library only (ADR-0012). What this is and is not:
   non-sensitive chat-completion request (`POST <base>/v1/chat/completions`,
   fixed prompt, `max_tokens` 8, no stream, no tools) through the same
   vetted address, pinned connection, no-redirect, TLS-verified, bounded
-  deadline/size path as the GET. No credential is sent (this command has
-  no `secret_reference` support). The prompt and completion are never
+  deadline/size path as the GET. No credential is sent unless the operator
+  also passes `--credential-ref` (below). The prompt and completion are never
   logged, persisted or echoed: only a bounded character count and an
   allowlisted finish reason are recorded. A pass proves ONLY that this
   fixture produced a well-formed non-empty completion from that model at
@@ -42,6 +42,20 @@ Standard library only (ADR-0012). What this is and is not:
   unchanged. They reuse every safety property above, run only after the
   plain active probe passed, and never print the tool arguments, the
   prompt or the streamed text. A pass proves only that fixture.
+- Issue #354, credentialed endpoints: `--credential-ref file:<abs path>` or
+  `--credential-ref systemd:<name>` (owner decision recorded on the issue),
+  valid only together with `--active-probe`. The reference names an
+  operator-owned 0600/0400 regular file, or a file under systemd's
+  `$CREDENTIALS_DIRECTORY`. The token is read by credential_ref.py only
+  after the destination policy passed and immediately before the first
+  request, is sent only as `Authorization: Bearer` on the pinned
+  connection to the vetted address (the GET model list and the probes of
+  that run; there are no redirects), and is never logged, persisted or
+  echoed: the output carries only the reference kind and a used|refused
+  status with a reason code. No environment variable carries the secret or
+  enables credential use, there is no unauthenticated fallback after a
+  refusal, and a bearer token is never sent over plain http to a
+  non-loopback address. OMES does not select or route providers (Hermes does).
 - Result shape: the existing layered model of lib/omes/py/health/model.py
   (status, signals, proves, remediation, detail, authority, source), with
   the additive `unknown` status and optional `reason`/`checked_at`
@@ -56,6 +70,7 @@ Usage:
                                 [--scope loopback|private] [--ca-file <path>]
                                 [--active-probe [--probe-tool-call]
                                 [--probe-stream]]
+                                [--credential-ref file:<path>|systemd:<name>]
 
 Exit codes: 0 status is pass (ready); 7 anything else (fail, unknown or
 not_applicable). The JSON `status` distinguishes them.
@@ -75,6 +90,7 @@ import sys
 from typing import Any, Callable, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import credential_ref  # noqa: E402
 import endpoint_guard  # noqa: E402
 import pinned_http  # noqa: E402
 from model import (  # noqa: E402
@@ -119,6 +135,8 @@ STREAM_PROBE_MAX_TOKENS = 8
 STREAM_PROBE_MAX_EVENTS = 256
 STREAM_PROBE_DONE = "[DONE]"
 EXTRA_LAYERS = ("active_probe_tool_call", "active_probe_stream")
+#: Issue #354: present in the output only when --credential-ref is passed.
+CREDENTIAL_LAYER = "credential"
 #: How long an evidence record may be trusted (see revalidate()).
 MAX_AGE_SECONDS = 300
 #: Largest tolerated difference between the endpoint's HTTP Date and
@@ -137,6 +155,7 @@ _PROVES = {
     "model": "Proves the configured model id appears in the endpoint's advertised model list. Does NOT prove the model is loaded, can generate, supports tools or is the intended weights.",
     "freshness": "Proves the endpoint's HTTP Date is within the tolerated skew of this host's clock, so the observation time is trustworthy. Absent when the server sends no Date header.",
     "active_probe_tool_call": "Only when --active-probe --probe-tool-call is passed: proves that ONE fixed synthetic chat request declaring ONE fixed harmless tool (constant name and schema, no user data, no credentials, max_tokens 64) returned HTTP 200 and a well-formed tool call of exactly that tool with schema-valid constant arguments at that moment. Model-dependent: it proves nothing about other tools, argument quality, parallel calls, multi-turn tool use or correctness, and HTTP 200 alone proves nothing. Nothing is executed. Without the flag no tool request is sent.",
+    "credential": "Only when --active-probe --credential-ref is passed: proves the operator-supplied secret_reference (an operator-owned 0600/0400 regular file, or a file under $CREDENTIALS_DIRECTORY) was resolved, passed every ownership, mode, type, size and content check, and was attached as a single Authorization: Bearer header to requests sent only to the already-vetted pinned destination. The token is never logged, persisted or printed; this layer reports only the reference kind. Does NOT prove the token is valid (the endpoint decides that) or that it is scoped as intended.",
     "active_probe_stream": "Only when --active-probe --probe-stream is passed: proves that ONE fixed synthetic chat request with stream true (constant message, max_tokens 8, no tools, no credentials) returned HTTP 200, a text/event-stream content type and well-formed SSE data chunks with non-empty content that end with the [DONE] terminator within the size, event and time bounds. Model-dependent: it proves nothing about other prompts, sustained or long streams, backpressure, quality or correctness. Without the flag no streaming request is sent.",
     "active_probe": "Only when --active-probe is passed: proves that ONE fixed, non-sensitive synthetic chat request (max_tokens 8, no tools, no credentials) returned HTTP 200 and a well-formed non-empty completion from the configured model at that moment. Model-dependent: it proves nothing about other prompts, tool calling, quality or correctness, and HTTP 200 alone proves nothing. Without the flag no prompt, chat or tool request is sent.",
 }
@@ -176,6 +195,22 @@ _REMEDIATION = {
     "tls_handshake_failed": "the TLS handshake failed; check the scheme (http vs https), port and TLS configuration",
     "tls_error": "the TLS session failed; check the endpoint's TLS configuration",
     "auth_required": "the endpoint requires authentication; OMES sends no credentials, so its model list cannot be observed here (use Hermes provider readiness for authenticated endpoints)",
+    "credential_rejected": "the endpoint answered 401/403 even though the referenced credential was sent; check that the token is valid, unexpired and scoped for this endpoint (the token is never shown)",
+    "credential_path_invalid": "use --credential-ref file:<absolute, normalised path> (no '..', no '//', no trailing slash)",
+    "credential_name_invalid": "use --credential-ref systemd:<name> with a plain credential name (letters, digits, . _ -; no '/' or '..')",
+    "credentials_directory_unset": "the systemd form needs $CREDENTIALS_DIRECTORY, which systemd sets for a unit with LoadCredential=; run under such a unit or use file:<path>",
+    "credentials_directory_invalid": "$CREDENTIALS_DIRECTORY must be an absolute, normalised directory path",
+    "credential_missing": "the referenced credential file does not exist; create it or fix the reference",
+    "credential_unreadable": "the referenced credential file could not be read; check its permissions and that it belongs to the user running OMES",
+    "credential_symlink": "the referenced credential path is a symlink, which is never followed; point at the regular file itself",
+    "credential_not_regular": "the referenced credential is not a regular file (directory, FIFO, device or socket)",
+    "credential_mode_too_open": "the credential file has group/other or special permission bits; run chmod 600 on it",
+    "credential_owner_mismatch": "the credential file is not owned by the user running OMES; chown it to that user",
+    "credential_empty": "the credential file is empty",
+    "credential_too_large": "the credential file is larger than 4 KiB; it must contain only the token",
+    "credential_malformed": "the credential file must hold one printable ASCII token (no spaces, tabs, extra lines or control characters; one trailing newline is allowed)",
+    "credential_changed": "the credential file changed while it was being read; retry once it is stable",
+    "credential_plaintext_non_loopback": "a bearer token is never sent over plain http to a non-loopback address; serve the endpoint over https (CA via OMES_INFERENCE_CA_FILE) or use a loopback endpoint",
     "unsupported_api": "the endpoint does not serve GET /v1/models; it is not an OpenAI-compatible model-list API at this base path",
     "redirect_not_followed": "the endpoint answered with a redirect, which is never followed; point at the final base URL",
     "http_status": "the endpoint returned an unexpected HTTP status; check the server logs",
@@ -238,7 +273,7 @@ def _timeout_from_env(raw: Optional[str]) -> float:
 def _authority(name: str) -> str:
     # OMES owns evaluating its own policy and clock; the serving operator
     # (not OMES, not Hermes) is authoritative for the endpoint's own state.
-    return AUTHORITY_OMES_HOST if name in ("config", "policy", "freshness", "active_probe", *EXTRA_LAYERS) else AUTHORITY_EXTERNAL_PROVIDER
+    return AUTHORITY_OMES_HOST if name in ("config", "policy", "freshness", "active_probe", CREDENTIAL_LAYER, *EXTRA_LAYERS) else AUTHORITY_EXTERNAL_PROVIDER
 
 
 _SOURCE = {
@@ -252,6 +287,7 @@ _SOURCE = {
     "active_probe": "omes-endpoint-config",
     "active_probe_tool_call": "omes-endpoint-config",
     "active_probe_stream": "omes-endpoint-config",
+    "credential": "omes-credential-ref",
 }
 
 
@@ -344,16 +380,19 @@ def _overall(layers: dict) -> str:
     if STATUS_UNKNOWN in statuses:
         return STATUS_UNKNOWN
     requested = layers["active_probe"].get("reason") != "active_probe_not_run"
-    extras = tuple(name for name in EXTRA_LAYERS if name in layers)
+    extras = tuple(name for name in (*EXTRA_LAYERS, CREDENTIAL_LAYER) if name in layers)
     required = _REQUIRED_PASS + (("active_probe",) if requested else ()) + extras
     if all(layers[name]["status"] == STATUS_PASS for name in required):
         return STATUS_PASS
     return STATUS_UNKNOWN  # defensive: a required layer is neither pass nor failing
 
 
-def _finish(layers: dict, display: Optional[str], scope: str, timeout: float, checked_at: str, active_probe: bool = False, prompt_sent: bool = False) -> dict:
+def _finish(layers: dict, display: Optional[str], scope: str, timeout: float, checked_at: str, active_probe: bool = False, prompt_sent: bool = False, credential: Optional[dict] = None) -> dict:
     status = _overall(layers)
-    order = LAYER_ORDER + tuple(name for name in EXTRA_LAYERS if name in layers)
+    base = list(LAYER_ORDER)
+    if CREDENTIAL_LAYER in layers:
+        base.insert(base.index("policy") + 1, CREDENTIAL_LAYER)
+    order = tuple(base) + tuple(name for name in EXTRA_LAYERS if name in layers)
     expires = _parse_iso(checked_at)
     result = {
         "target": "inference-endpoint",
@@ -379,6 +418,12 @@ def _finish(layers: dict, display: Optional[str], scope: str, timeout: float, ch
             "credentials_sent": False,
         },
     }
+    if credential is not None:
+        # Added only when --credential-ref was passed. Reports the reference
+        # kind and a used|refused status with a reason code; never the path,
+        # the contents or anything derived from them.
+        result["limits"]["credential"] = {"kind": credential["kind"], "status": credential["status"], "reason": credential["reason"]}
+        result["limits"]["credentials_sent"] = bool(credential["sent"])
     if active_probe:
         # Added only on opt-in so the default output shape is unchanged.
         result["limits"]["allowed_probes"].append(" ".join(ACTIVE_PROBE))
@@ -606,7 +651,16 @@ def _interpret_stream(resp: "pinned_http.Response") -> tuple:
     return STATUS_PASS, None, f"HTTP 200, {chunks} well-formed SSE chunk(s) ending with [DONE] ({chars} char(s)); proves this fixture only", {"stream_chunks": chunks, "completion_chars": chars, "finish_reason": finish or "other"}
 
 
-def _run_post(name, body, interpret, accept, target, addresses, timeout, ssl_context, checked_at) -> dict:
+def _credential_rejected(status: str, reason: Optional[str], detail: str) -> tuple:
+    """With a credential attached, a 401/403 is the endpoint rejecting THAT
+    credential, which is a different fact (and remediation) from "no
+    credential was sent"."""
+    if reason == "auth_required":
+        return status, "credential_rejected", detail.replace("OMES sends no credentials", "the referenced credential was sent")
+    return status, reason, detail
+
+
+def _run_post(name, body, interpret, accept, target, addresses, timeout, ssl_context, checked_at, credential=None) -> dict:
     path = target.probe_path[: -len("/models")] + "/chat/completions"
     try:
         resp = pinned_http.request(
@@ -622,17 +676,20 @@ def _run_post(name, body, interpret, accept, target, addresses, timeout, ssl_con
             max_bytes=ACTIVE_PROBE_MAX_RESPONSE_BYTES,
             ssl_context=ssl_context,
             accept=accept,
+            credential=credential,
         )
     except pinned_http.ProbeError as exc:
         # Never pass on any transport/TLS/timeout failure; the reason is a
         # fixed code, never exception text.
         return _layer(name, exc.status, exc.reason, checked_at, "the synthetic probe did not complete")
     status, reason, detail, signals = interpret(resp)
+    if credential is not None:
+        status, reason, detail = _credential_rejected(status, reason, detail)
     return _layer(name, status, reason, checked_at, detail, signals=signals)
 
 
-def _run_active_probe(target, model_id, addresses, timeout, ssl_context, checked_at) -> dict:
-    return _run_post("active_probe", _active_body(model_id), _interpret_completion, "application/json", target, addresses, timeout, ssl_context, checked_at)
+def _run_active_probe(target, model_id, addresses, timeout, ssl_context, checked_at, credential=None) -> dict:
+    return _run_post("active_probe", _active_body(model_id), _interpret_completion, "application/json", target, addresses, timeout, ssl_context, checked_at, credential)
 
 
 def probe(
@@ -647,15 +704,26 @@ def probe(
     active_probe: bool = False,
     probe_tool_call: bool = False,
     probe_stream: bool = False,
+    credential_ref_arg: Optional[str] = None,
+    credentials_directory: Optional[str] = None,
 ) -> dict:
     """Runs the read-only evidence probe and returns the result object.
     Never raises for an operator-input problem; every outcome is a layer
-    status. `resolver` and `now` are injection points for tests."""
+    status. `resolver` and `now` are injection points for tests.
+
+    `credential_ref_arg` (issue #354) is the `--credential-ref` string. It is
+    only valid together with `active_probe` (ValueError otherwise, a
+    programming error: the CLI rejects it as a usage error first), and
+    `credentials_directory` is the value of `$CREDENTIALS_DIRECTORY` for the
+    systemd form. No other environment is visible to credential resolution."""
+    if credential_ref_arg is not None and (not active_probe or credential_ref.parse_ref(credential_ref_arg) is None):
+        raise ValueError("credential reference requires --active-probe and a file: or systemd: form")
     checked_at = _iso(now())
     timeout = min(max(timeout, MIN_TIMEOUT_SECONDS), MAX_TIMEOUT_SECONDS)
     display = endpoint_guard.redact_endpoint(endpoint) if endpoint else None
     layers: dict = {}
     sent = {"prompt": False}
+    cred_kind = credential_ref.parse_ref(credential_ref_arg) if credential_ref_arg is not None else None
     # The capability probes are only ever additions to the active probe.
     extras = {
         "active_probe_tool_call": bool(active_probe and probe_tool_call),
@@ -674,7 +742,22 @@ def probe(
         for name in EXTRA_LAYERS:
             if extras[name] and name not in layers:
                 layers[name] = _layer(name, STATUS_NOT_APPLICABLE, "skipped_prior_failure", None, "requested but not run: an earlier required layer did not pass", advise=False)
-        return _finish(layers, display, scope if scope in endpoint_guard.SCOPES else "invalid", timeout, checked_at, active_probe, sent["prompt"])
+        credential_info = None
+        if cred_kind is not None:
+            if CREDENTIAL_LAYER not in layers:
+                layers[CREDENTIAL_LAYER] = _layer(CREDENTIAL_LAYER, STATUS_NOT_APPLICABLE, "skipped_prior_failure", None, "requested but not read: an earlier required layer did not pass", advise=False)
+                credential_info = {"kind": cred_kind, "status": "not_used", "reason": "skipped_prior_failure", "sent": False}
+            else:
+                cred_layer = layers[CREDENTIAL_LAYER]
+                refused = cred_layer["status"] != STATUS_PASS
+                credential_info = {
+                    "kind": cred_kind,
+                    "status": "refused" if refused else "used",
+                    "reason": cred_layer.get("reason") if refused else None,
+                    # Attached to a request that reached the HTTP phase.
+                    "sent": (not refused) and layers["api"]["status"] != STATUS_NOT_APPLICABLE,
+                }
+        return _finish(layers, display, scope if scope in endpoint_guard.SCOPES else "invalid", timeout, checked_at, active_probe, sent["prompt"], credential_info)
 
     # ---- config -------------------------------------------------------
     if not endpoint:
@@ -717,6 +800,20 @@ def probe(
     classes = {endpoint_guard.classify_ip(a)[1] for a in addresses}
     layers["policy"] = _layer("policy", STATUS_PASS, None, checked_at, f"{len(addresses)} address(es) vetted ({', '.join(sorted(classes))})")
 
+    # ---- credential (issue #354): read only now, after the destination was
+    # vetted and immediately before the first request. A refusal sends
+    # nothing at all: there is no unauthenticated fallback.
+    credential = None
+    if cred_kind is not None:
+        try:
+            if target.scheme == "http" and classes != {endpoint_guard.CLASS_LOOPBACK}:
+                raise credential_ref.CredentialRefused("credential_plaintext_non_loopback")
+            credential = credential_ref.read_credential(credential_ref_arg, {"CREDENTIALS_DIRECTORY": credentials_directory or ""})
+        except credential_ref.CredentialRefused as exc:
+            layers[CREDENTIAL_LAYER] = _layer(CREDENTIAL_LAYER, STATUS_FAIL, exc.reason, checked_at, "credential reference refused; no request was sent", signals={"kind": cred_kind})
+            return finish("skipped_prior_failure")
+        layers[CREDENTIAL_LAYER] = _layer(CREDENTIAL_LAYER, STATUS_PASS, None, checked_at, f"{cred_kind} credential reference read and validated; the value is never reported", signals={"kind": cred_kind})
+
     # ---- network / tls / api (one bounded request) ----------------------
     try:
         resp = pinned_http.get(
@@ -729,6 +826,7 @@ def probe(
             timeout=timeout,
             max_bytes=MAX_RESPONSE_BYTES,
             ssl_context=ssl_context,
+            credential=credential,
         )
     except pinned_http.ProbeError as exc:
         failed = exc.layer
@@ -755,6 +853,8 @@ def probe(
         layers["tls"] = _plaintext_layer(classes, checked_at)
 
     status, reason, detail, model_ids = _interpret(resp)
+    if credential is not None:
+        status, reason, detail = _credential_rejected(status, reason, detail)
     layers["api"] = _layer("api", status, reason, checked_at, detail)
     layers["freshness"] = _freshness_layer(resp, now, checked_at)
     if status != STATUS_PASS or model_ids is None:
@@ -768,13 +868,13 @@ def probe(
         if active_probe and layers["freshness"]["status"] != STATUS_UNKNOWN:
             # ---- opt-in active synthetic probe (issue #354) ---------------
             sent["prompt"] = True
-            layers["active_probe"] = _run_active_probe(target, model_id, addresses, timeout, ssl_context, checked_at)
+            layers["active_probe"] = _run_active_probe(target, model_id, addresses, timeout, ssl_context, checked_at, credential)
             # ---- opt-in capability probes: only after the plain probe passed
             if layers["active_probe"]["status"] == STATUS_PASS:
                 if extras["active_probe_tool_call"]:
-                    layers["active_probe_tool_call"] = _run_post("active_probe_tool_call", _tool_body(model_id), _interpret_tool_call, "application/json", target, addresses, timeout, ssl_context, checked_at)
+                    layers["active_probe_tool_call"] = _run_post("active_probe_tool_call", _tool_body(model_id), _interpret_tool_call, "application/json", target, addresses, timeout, ssl_context, checked_at, credential)
                 if extras["active_probe_stream"]:
-                    layers["active_probe_stream"] = _run_post("active_probe_stream", _stream_body(model_id), _interpret_stream, "text/event-stream", target, addresses, timeout, ssl_context, checked_at)
+                    layers["active_probe_stream"] = _run_post("active_probe_stream", _stream_body(model_id), _interpret_stream, "text/event-stream", target, addresses, timeout, ssl_context, checked_at, credential)
     else:
         layers["model"] = _layer("model", STATUS_FAIL, "model_missing", checked_at, f"model '{model_id}' is not advertised ({len(model_ids)} other id(s))")
     return finish("skipped_prior_failure")
@@ -836,9 +936,19 @@ def run(
     # Issue #354: extra opt-in capability probes, only valid with --active-probe.
     parser.add_argument("--probe-tool-call", action="store_true")
     parser.add_argument("--probe-stream", action="store_true")
+    # Issue #354: a secret_reference (file:<abs path> or systemd:<name>), never
+    # the secret itself. No environment variable can supply or enable it.
+    parser.add_argument("--credential-ref", default=None)
     args = parser.parse_args(argv)
     if (args.probe_tool_call or args.probe_stream) and not args.active_probe:
         parser.error("--probe-tool-call and --probe-stream require --active-probe")
+    if args.credential_ref is not None:
+        # The value is never echoed: a token pasted here by mistake must not
+        # reach stderr, so these messages are fixed strings.
+        if not args.active_probe:
+            parser.error("--credential-ref requires --active-probe")
+        if credential_ref.parse_ref(args.credential_ref) is None:
+            parser.error("--credential-ref must be file:<absolute path> or systemd:<name>")
 
     return probe(
         args.endpoint if args.endpoint is not None else environ.get("OMES_INFERENCE_ENDPOINT", ""),
@@ -851,6 +961,8 @@ def run(
         active_probe=args.active_probe,
         probe_tool_call=args.probe_tool_call,
         probe_stream=args.probe_stream,
+        credential_ref_arg=args.credential_ref,
+        credentials_directory=environ.get("CREDENTIALS_DIRECTORY", ""),
     )
 
 

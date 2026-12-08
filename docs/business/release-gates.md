@@ -68,7 +68,7 @@ such a release as not having passed the CI gates below. See [docs/ci.md](../ci.m
   `scripts/ci-local.sh --profile full` evidence file, enforced by the fail-closed gate described in
   "How CI evidence is produced" above), matching VERSION/changelog/tag, and verified read-back of git tag and
   GitHub Release.
-- Release evidence bundle verified: SLSA provenance, SBOM, compatibility evidence, recovery evidence, security checks, and SHA256SUMS generated via `scripts/generate-release-bundle.py` and verified via `scripts/verify-release-bundle.py` (#173, ADR-0010). Missing evidence cannot be rendered as PASS; BLOCKED or NOT TESTED is required.
+- Release evidence bundle verified: SLSA provenance, SBOM, compatibility evidence, recovery evidence, security checks, the worker compatibility manifest (checksummed by `SHA256SUMS` and named in the SLSA subjects, #352), and SHA256SUMS generated via `scripts/generate-release-bundle.py` and verified via `scripts/verify-release-bundle.py` (#173, ADR-0010). Missing evidence cannot be rendered as PASS; BLOCKED or NOT TESTED is required.
 - Upstream drift review clean or triaged: `python3 scripts/upstream-drift.py --check` passes or all actionable findings have tracked issues with documented disposition decisions (ADR-0026, #181).
 - Docs walkthrough by a second operator: someone other than ahliweb follows the published
   documentation unaided and completes at least the Ubuntu Server onboarding steps in

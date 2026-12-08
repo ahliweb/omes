@@ -194,6 +194,10 @@ EOF
   cp "${OMES_TEST_ROOT}/scripts/verify-release-bundle.py" "$WORK_REPO/scripts/"
   cp -r "${OMES_TEST_ROOT}/lib" "$WORK_REPO/"
   cp -r "${OMES_TEST_ROOT}/contracts" "$WORK_REPO/"
+  # The bundle embeds the worker compatibility manifest (issue #352), derived
+  # from VERSION, the pinned contracts and the capability registry.
+  cp "${OMES_TEST_ROOT}/scripts/generate-worker-compat-manifest.py" "$WORK_REPO/scripts/"
+  cp -r "${OMES_TEST_ROOT}/architecture" "$WORK_REPO/"
 
   cat > "$WORK_REPO/changes/100-test.md" <<'EOF'
 ---
@@ -217,7 +221,9 @@ EOF
   [ -f "$WORK_REPO/dist/bundle/recovery-evidence.json" ]
   [ -f "$WORK_REPO/dist/bundle/security-checks.json" ]
   [ -f "$WORK_REPO/dist/bundle/limitations.json" ]
+  [ -f "$WORK_REPO/dist/bundle/worker-compatibility-manifest.json" ]
   [ -f "$WORK_REPO/dist/bundle/SHA256SUMS" ]
+  grep -q "  worker-compatibility-manifest.json$" "$WORK_REPO/dist/bundle/SHA256SUMS"
 }
 
 # ---------------------------------------------------------------------------

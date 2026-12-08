@@ -80,6 +80,14 @@ block used by both — see the CLI and module contract in
 - Docker on Mint is supported on a best-effort basis only; see non-goals
   below.
 
+### 3.3 Linux security intelligence (proposed, epic #375)
+
+> **Status: proposed. Not implemented yet (tracked in #377-#385).** Decided in [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision). Nothing here is a shipped feature.
+
+If it lands, the capability is **opt-in and disabled by default**, changes no default profile, and runs only on OMES's declared OS tiers (§6); it does not widen platform support. Supported use cases are detection and explanation of SSH and authentication abuse indications, exposed administrative or database **ports** (by listener metadata), firewall and service drift, outdated package applicability, container privilege posture, and HTTP authentication-abuse or enumeration signals from sanitised access metadata. Findings are indications (`ATTEMPT`, `INDICATOR`), never proof of compromise.
+
+Boundaries (see non-goals 19 to 22): no database client, credential, query, volume or socket, and no read of database content, backups, application content, source, secrets, user files or HTTP bodies; metadata only. OMES owns host control and typed contracts; Hermes owns the analyst and its tools; an external service owns knowledge retrieval and any SIEM; AWCMS owns review, approvals and projections. OMES does not intercept arbitrary Hermes channel calls. Remote use is blocked until #362 is closed with AWCMS verification (tracked in #362).
+
 ## 4. Non-goals
 
 OMES explicitly does **not**:
@@ -113,6 +121,10 @@ OMES explicitly does **not**:
 16. Claim general Debian, Fedora, RHEL, CentOS, Rocky Linux, AlmaLinux, openSUSE, macOS, or Windows support. See the supported-platform summary below and [docs/compatibility-matrix.md](compatibility-matrix.md); those platforms are explicitly out of scope.
 17. Ship a bundled SIEM. Optional SIEM integration (e.g. Wazuh) is an external, optional capability OMES may export evidence to; it is never shipped as core.
 18. Be a multi-agent orchestration framework, coordinator, or ACP proxy. Hermes Agent owns delegation (including coordinator/worker model tiering) and the Agent Client Protocol; OMES only reconciles host-control state around them ([ADR-0032](adr/0032-multi-agent-control-patterns-boundary.md), [docs/multi-agent-control-patterns.md](multi-agent-control-patterns.md)).
+19. Read, query, dump or inspect any operational database or its backups, volumes or sockets, or hold a database credential, for security monitoring. Database exposure is observed from the operating system only ([ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md)).
+20. Inspect application content, HTTP request or response bodies, authorization headers, cookies, session tokens, query strings, source code, `.env` files or user files for security monitoring, or send raw telemetry to a cloud model.
+21. Offer a staffed 24/7 security analyst service, incident-response commitment, SLA, regulatory notification service, SIEM or XDR; or confirm compromise or data theft from metadata alone.
+22. Perform active scanning or penetration testing of third-party systems, or change firewall or SSH state from a model's recommendation without independent human approval through the typed job boundary.
 
 See [docs/architecture.md §18](architecture.md#18-layered-reference-architecture-and-deterministic-execution-boundary) for the full layered reference architecture, the deterministic execution boundary, and the guardrail ownership matrix that these non-goals follow from.
 
@@ -186,6 +198,7 @@ parallel workstream). Summary as of this writing:
 | `docker` group requires explicit opt-in flag | Docker group membership is root-equivalent; defaulting to it would silently grant root access | research plan §2.4, [Docker post-install security](https://docs.docker.com/install/linux/linux-postinstall) |
 | Naming: "Omarchy-inspired," never "Omarchy for Ubuntu" | Avoids implying official affiliation or endorsement, which protects both users and the Omarchy trademark holders | [omacom/omarchy](https://github.com/omacom/omarchy), research plan §5.2 (positioning) |
 | Telegram identity checks use numeric allowlists, not wildcards | Reduces the risk of unauthorized access through the Hermes gateway | [Hermes Telegram docs](https://hermes-agent.nousresearch.com/docs/user-guide/messaging/telegram) |
+| Linux security intelligence is metadata-only, opt-in, and cannot reach database content (proposed) | Technical isolation rather than instruction is the only enforceable way to keep an AI-assisted collector away from content; the decision stays Proposed until the owner accepts it | [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md), epic [#375](https://github.com/ahliweb/omes/issues/375) |
 
 ## 8. Related documents
 

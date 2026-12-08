@@ -50,8 +50,21 @@ What is NOT observable, and therefore never reported as a number:
   an unreadable one maps to `unlimited` or `unknown`, never to a bounded or
   ok state. A host without the gateway unit reports `not_applicable`. Host
   limits are informational and never change the overall status or exit code.
-  Compose limits (`mem_limit`, `cpus`, `pids_limit`) are Not implemented yet
-  (tracked in #359).
+- Compose limits (issue #359 item 2). For every compose-backed agent manifest
+  OMES manages (`<config dir>/agents/*.json`, planned through
+  agent/compose.py `build_plan`, so the manifest and the rendered file stay
+  one source of truth), the DECLARED `mem_limit`, `cpus` and `pids_limit` are
+  read from the OMES-rendered `compose.yaml` on disk (read-only text parse,
+  no PyYAML) and the OBSERVED ones from one fixed argv, `docker inspect
+  --type container --format <HostConfig.Memory NanoCpus PidsLimit> <name>`,
+  through the same bounded no-shell runner. Nothing is started, stopped or
+  mutated and no compose command is run. An unreadable file, a missing
+  container or an unparseable value is `unknown`, never `ok`; Docker's 0, -1
+  or `<nil>` (no limit) is `unlimited`. A host with no compose-backed manifest
+  reports `not_applicable`. Each limit names its deciding authority (the
+  operator's agent manifest) and its enforcing authority (the container
+  runtime cgroup). Compose limits are informational and never change the
+  overall status or exit code.
 
 Run-limit values are CONFIGURED ones, so the report carries `scope: "configured"`.
 `ok` therefore means "the two run-limit keys were read and set to finite
@@ -88,6 +101,8 @@ if _PY_ROOT not in sys.path:
 # The one existing bounded, no-shell, fixed-argv runner (also used by
 # hermes_config.py); this module has no process-spawning code of its own.
 from provenance.versions import _run  # noqa: E402
+from agent import compose as _compose  # noqa: E402  (plan only; no docker call)
+from agent import paths as _agent_paths  # noqa: E402  (config dir resolution only)
 
 EXIT_HEALTHY = 0
 EXIT_NOT_HEALTHY = 7
@@ -144,6 +159,16 @@ _HOST_LIMITS = (
 _HOST_PROPS = ("LoadState",) + tuple(p for _n, p, _u in _HOST_LIMITS)
 _HOST_DECIDING = "operator, or the OMES hermes-gateway hardening drop-in when OMES_HERMES_HARDENING is enabled"
 _HOST_ENFORCING = "kernel cgroup via systemd"
+
+COMPOSE_STATE_PRESENT = "compose_services"
+COMPOSE_STATE_NOT_APPLICABLE = "not_applicable"
+COMPOSE_STATE_UNKNOWN = "unknown"
+_COMPOSE_NAMES = ("mem_limit", "cpus", "pids_limit")
+_COMPOSE_DECIDING = "operator, through the OMES agent manifest `resources` rendered into compose.yaml by OMES"
+_COMPOSE_ENFORCING = "container runtime cgroup (Docker)"
+_MEM_RE = re.compile(r"^(\d+)([kmg]?)$")
+_MEM_MULT = {"": 1, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3}
+_INSPECT_FORMAT = "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}}"
 
 #: Where the delegation limits live; this check does not duplicate those reads.
 RELATED_CHECKS = {"delegation_limits": "omes health agent-runtime"}
@@ -286,6 +311,184 @@ def _host_findings(host: dict) -> list:
     return findings
 
 
+def _unknown(reason: str) -> dict:
+    return {"state": "unknown", "reason": reason}
+
+
+def _declared_from_text(text: str, service: str) -> dict:
+    """Parse mem_limit/cpus/pids_limit of one service out of the flat compose
+    file OMES renders (compose.render_compose_yaml). A missing or unparseable
+    key is `unknown`."""
+    block: dict = {}
+    in_service = False
+    for line in text.splitlines():
+        if line.startswith("  ") and not line.startswith("    ") and line.strip().endswith(":"):
+            in_service = line.strip() == f"{service}:"
+            continue
+        if in_service and line.startswith("    ") and not line.startswith("     "):
+            key, sep, value = line.strip().partition(":")
+            if sep and key in _COMPOSE_NAMES:
+                block[key] = value.strip().strip('"')
+    out: dict = {}
+    mem = block.get("mem_limit")
+    match = _MEM_RE.match(mem) if mem is not None else None
+    if match and int(match.group(1)) > 0:
+        out["mem_limit"] = {"state": "bounded", "value": int(match.group(1)) * _MEM_MULT[match.group(2)], "unit": "bytes"}
+    else:
+        out["mem_limit"] = _unknown("property_absent" if mem is None else "unparseable_value")
+    cpus = block.get("cpus")
+    try:
+        cpu_val = float(cpus) if cpus is not None else None
+    except ValueError:
+        cpu_val = -1.0
+    if cpu_val is None:
+        out["cpus"] = _unknown("property_absent")
+    elif cpu_val > 0:
+        out["cpus"] = {"state": "bounded", "value": cpu_val, "unit": "cpus"}
+    else:
+        out["cpus"] = _unknown("unparseable_value")
+    pids = block.get("pids_limit")
+    if pids is None:
+        out["pids_limit"] = _unknown("property_absent")
+    elif pids.isdigit() and int(pids) > 0:
+        out["pids_limit"] = {"state": "bounded", "value": int(pids), "unit": "pids"}
+    else:
+        out["pids_limit"] = _unknown("unparseable_value")
+    return out
+
+
+def _observed_from_inspect(stdout: str) -> dict:
+    parts = stdout.split()
+    if len(parts) != 3:
+        return {name: _unknown("unparseable_value") for name in _COMPOSE_NAMES}
+    mem, nano, pids = parts
+    out: dict = {}
+    if mem.isdigit():
+        out["mem_limit"] = {"state": "unlimited"} if int(mem) == 0 else {"state": "bounded", "value": int(mem), "unit": "bytes"}
+    else:
+        out["mem_limit"] = _unknown("unparseable_value")
+    if nano.isdigit():
+        out["cpus"] = {"state": "unlimited"} if int(nano) == 0 else {
+            "state": "bounded", "value": round(int(nano) / 1_000_000_000, 4), "unit": "cpus"}
+    else:
+        out["cpus"] = _unknown("unparseable_value")
+    if pids in ("<nil>", "0", "-1"):
+        out["pids_limit"] = {"state": "unlimited"}
+    elif pids.isdigit():
+        out["pids_limit"] = {"state": "bounded", "value": int(pids), "unit": "pids"}
+    else:
+        out["pids_limit"] = _unknown("unparseable_value")
+    return out
+
+
+def _with_authorities(limits: dict) -> dict:
+    for entry in limits.values():
+        entry["deciding_authority"] = _COMPOSE_DECIDING
+        entry["enforcing_authority"] = _COMPOSE_ENFORCING
+    return limits
+
+
+def _compose_plans() -> tuple:
+    """(plans, reason). Plans of the compose-backed agent manifests OMES
+    manages; `reason` is set when a manifest could not be read (never
+    silently skipped)."""
+    cfg = _agent_paths.agents_config_dir()
+    if not cfg.is_dir():
+        return [], None
+    plans: list = []
+    reason = None
+    for path in sorted(cfg.glob("*.json")):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                manifest = json.load(fh)
+            backend = ((manifest.get("spec") or {}).get("backend")
+                       or (manifest.get("placement") or {}).get("backend"))
+            if backend != "compose":
+                continue
+            plans.append(_compose.build_plan(manifest))
+        except Exception:  # noqa: BLE001 - an unreadable manifest is unknown evidence, not a crash
+            reason = "manifest_unreadable"
+    return plans, reason
+
+
+def _comparable(entry: dict) -> tuple:
+    return (entry.get("state"), entry.get("value"))
+
+
+def collect_compose_limits(timeout: Optional[float] = None) -> dict:
+    """Read-only compose limit posture of the compose-backed Hermes agents
+    OMES manages. Never runs a compose command and never mutates."""
+    timeout = timeout if timeout is not None else hermes_config.default_timeout()
+    plans, reason = _compose_plans()
+    base = {
+        "scope": "declared_compose_file+docker_inspect_hostconfig",
+        "scope_note": "declared: parsed from the compose.yaml OMES rendered; observed: docker inspect HostConfig of the "
+                      "named container. Neither is proof of the effective kernel limit",
+        "source": "compose.yaml + docker inspect",
+    }
+    if not plans:
+        if reason:
+            return dict(base, state=COMPOSE_STATE_UNKNOWN, reason=reason, agents=[])
+        return dict(base, state=COMPOSE_STATE_NOT_APPLICABLE, reason="no_compose_backed_manifest", agents=[])
+    agents = []
+    for plan in plans:
+        try:
+            with open(plan["composeFile"], encoding="utf-8") as fh:
+                declared = _declared_from_text(fh.read(), plan["serviceName"])
+        except OSError:
+            declared = {name: _unknown("compose_file_unreadable") for name in _COMPOSE_NAMES}
+        rc, out, _err = _run(["docker", "inspect", "--type", "container", "--format", _INSPECT_FORMAT,
+                              plan["containerName"]], timeout=timeout)
+        if rc != 0:
+            why = "docker_not_found" if rc == -1 else "docker_timeout" if rc == -2 else "container_not_inspectable"
+            observed = {name: _unknown(why) for name in _COMPOSE_NAMES}
+        else:
+            observed = _observed_from_inspect(out)
+        agreement = {}
+        for name in _COMPOSE_NAMES:
+            if "unknown" in (declared[name]["state"], observed[name]["state"]):
+                agreement[name] = "unknown"
+            else:
+                agreement[name] = "match" if _comparable(declared[name]) == _comparable(observed[name]) else "differs"
+        agents.append({
+            "agent": plan["agent"],
+            "service": plan["serviceName"],
+            "container": plan["containerName"],
+            "declared": _with_authorities(declared),
+            "observed": _with_authorities(observed),
+            "agreement": agreement,
+        })
+    return dict(base, state=COMPOSE_STATE_PRESENT, agents=agents)
+
+
+def _compose_findings(compose: dict) -> list:
+    """Info-only findings: compose limits never change the overall status."""
+    state = compose.get("state")
+    if state == COMPOSE_STATE_NOT_APPLICABLE:
+        return [_finding("budget.compose_limits_not_applicable", SEV_INFO,
+                         "no compose-backed agent manifest is managed by OMES here, so no compose limit applies")]
+    if state != COMPOSE_STATE_PRESENT:
+        return [_finding("budget.compose_limits_unknown", SEV_INFO,
+                         f"compose limits could not be read ({compose.get('reason')}); reported as unknown, never as bounded or ok")]
+    findings = []
+    for agent in compose["agents"]:
+        for name in _COMPOSE_NAMES:
+            label = f"{agent['agent']}.{name}"
+            for side in ("declared", "observed"):
+                entry = agent[side][name]
+                if entry["state"] == "unlimited":
+                    findings.append(_finding("budget.compose_limit_unlimited", SEV_INFO,
+                                             f"compose {side} {label} is unlimited; no container ceiling applies to it", label))
+                elif entry["state"] == "unknown":
+                    findings.append(_finding("budget.compose_limit_unknown", SEV_INFO,
+                                             f"compose {side} {label} could not be read ({entry.get('reason')}); reported as unknown", label))
+            if agent["agreement"][name] == "differs":
+                findings.append(_finding("budget.compose_limit_drift", SEV_INFO,
+                                         f"compose {label} differs between the rendered file and the running container; "
+                                         "OMES reports the drift and does not change it", label))
+    return findings
+
+
 def _validate(nullable: bool, value: Any) -> Optional[str]:
     """None when `value` is acceptable, else a bounded reason code. A
     positive integer is required; null is accepted only for nullable keys."""
@@ -400,8 +603,10 @@ def collect(hermes_home: Optional[str] = None, timeout: Optional[float] = None) 
     result = evaluate(keys)
     host = collect_host_limits(timeout)
     host_findings = _host_findings(host)
-    result["findings"].extend(host_findings)
-    result["reason_codes"] = sorted(set(result["reason_codes"]) | {f["id"] for f in host_findings})
+    compose = collect_compose_limits(timeout)
+    extra = host_findings + _compose_findings(compose)
+    result["findings"].extend(extra)
+    result["reason_codes"] = sorted(set(result["reason_codes"]) | {f["id"] for f in extra})
     return {
         "check": "budget_posture",
         "status": result["status"],
@@ -413,6 +618,7 @@ def collect(hermes_home: Optional[str] = None, timeout: Optional[float] = None) 
         "keys": keys,
         "usage": dict(USAGE_UNKNOWN),
         "host_limits": host,
+        "compose_limits": compose,
         "related_checks": dict(RELATED_CHECKS),
         "findings": result["findings"],
         "reason_codes": result["reason_codes"],
