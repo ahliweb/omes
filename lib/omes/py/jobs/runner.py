@@ -86,6 +86,9 @@ def build_argv(record: dict[str, Any]) -> list[str] | None:
         return ["check", "--json"]
     if operation == "status":
         return ["status", "--json"]
+    if operation == "health_resources":
+        # Issue #404: read-only capacity snapshot; no record-derived value in argv.
+        return ["health", "resources", "--json"]
     if operation == "backup":
         return ["backup", "--json", "--yes"]
     if operation == "restore":
@@ -152,7 +155,7 @@ def _timeout_seconds() -> float:
 # future value smuggled into argv without going through
 # store.require_safe_argv_value() is still caught here as a second,
 # independent gate - not just at the two call sites in build_argv().
-_KNOWN_FIXED_ARGV_TOKENS = frozenset({"check", "status", "backup", "restore", "--json", "--yes", "--from"})
+_KNOWN_FIXED_ARGV_TOKENS = frozenset({"check", "status", "health", "resources", "backup", "restore", "--json", "--yes", "--from"})
 
 
 class UnsafeArgvError(Exception):

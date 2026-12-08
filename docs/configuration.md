@@ -304,7 +304,7 @@ The OMES-side control job runner used by a future Control Center (issue
 |---|---|---|---|
 | `OMES_JOBS_TENANT_ID` | unset (default-deny) | Operator | The tenant this OMES instance is enrolled under. If unset, `omes job submit` refuses every request with `tenant_not_configured` (default-deny, no implicit tenant; hosts that submitted jobs without it must now set it). If set, a request whose `tenant_id` does not match is rejected as cross-tenant (`cross_tenant_rejected`). Neither rejection is written to the job audit log (no job exists to attach it to). The pull worker (`omes worker`) does not need this variable: it uses the tenant it was enrolled under (`omes worker enroll --tenant`). Read by `lib/omes/py/jobs/store.py`. |
 | `OMES_JOBS_SERVER_ID` | unset (not checked) | Operator | If set, a request whose `target.server_id` does not match is rejected as cross-tenant (not written to the job audit log). |
-| `OMES_JOBS_AUTO_APPROVE` | `preflight,status,backup` | Operator | Comma-separated allowlist of operation names that `omes job run` may auto-approve from `queued` without an explicit `omes job approve`. A destructive operation (`restore`, `rollback`, `stop`, `configure`) is never auto-approvable regardless of this list. |
+| `OMES_JOBS_AUTO_APPROVE` | `preflight,status,health_resources,backup` | Operator | Comma-separated allowlist of operation names that `omes job run` may auto-approve from `queued` without an explicit `omes job approve`. A destructive operation (`restore`, `rollback`, `stop`, `configure`) is never auto-approvable regardless of this list. |
 | `OMES_JOBS_TTL_SECONDS` | `3600` | Operator | Age (from `created_at`) after which `omes job expire` moves a `queued`/`approved` job to `expired`. |
 | `OMES_JOBS_ORPHAN_LEGACY_SECONDS` | `3600` | Operator | Minimum age (from `updated_at`) before `omes job reconcile` treats a `running` job that has no recorded runner identity (written before #271) as an orphan candidate. Jobs with runner identity are judged by boot id and pid, not by age. |
 | `OMES_JOBS_CANCEL_WAIT_SECONDS` | `30` | Operator | Bounded wait (0 < value <= 300) for the recorded executor to exit after `omes job cancel` sent it SIGTERM (issue #395). If it is not proven gone by then the job stays `running` and the result is `failed`/`outcome_unknown`; a timeout is never success. A cancellation younger than this plus 60 s is left alone by `omes job reconcile`. |
@@ -331,6 +331,17 @@ reads no token or API key from the environment for this command (a credentialed 
 | — | `--active-probe` | off | Operator | Opt-in only through this flag; there is deliberately no environment variable, so a stray variable can never cause a prompt to be sent. Sends one fixed, non-sensitive chat request after every other required layer passed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
 | — | `--probe-tool-call`, `--probe-stream` | off | Operator | Opt-in flags, valid only together with `--active-probe` (usage error otherwise); no environment variable. Each adds one more fixed synthetic request (a fixed harmless tool-call fixture, a fixed `stream: true` fixture) and its own layer, after the plain probe passed; see docs/cli.md §4.13. |
 | — | `--credential-ref file:<abs path>\|systemd:<name>` | off | Operator | Issue #354. Names a `secret_reference` (never the secret): an operator-owned `0600`/`0400` regular file, or a file under `$CREDENTIALS_DIRECTORY` (systemd `LoadCredential=`). Valid only together with `--active-probe` (usage error otherwise). There is deliberately no environment variable that supplies, names or enables a credential; the only variable consulted is systemd's own `CREDENTIALS_DIRECTORY`, and only for the `systemd:` form. The token is read at probe time, sent only as `Authorization: Bearer` to the vetted destination, and never logged or printed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
+
+## 24a. `omes health resources` / `lib/omes/py/health/resources.py` (issue #404)
+
+Read-only host capacity snapshot; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks) and
+`contracts/control-center/v1/health-resources.snapshot.schema.json`. The command reads `/proc` and `statvfs` directly and
+no other environment variable: nothing from the environment other than the alias below is ever read into its output.
+
+| Variable | Flag equivalent | Default | Kind | Meaning |
+|---|---|---|---|---|
+| `OMES_HOST_ALIAS` | — | unset | Operator | Non-secret, operator-chosen host label echoed as `host.alias` in the snapshot. Must match `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,62}$`; anything else is reported as `alias_invalid` and never echoed. Unset means `host.alias` is `unavailable` (`alias_not_configured`); the machine hostname is never substituted. Do not put a secret, URL or credential here. |
+| — | `--previous <file>` | unset | Operator | An earlier snapshot (JSON, at most 1 MiB, validated against the contract) used only to compute `delta`. OMES never writes a snapshot or any state for this command; the caller keeps the previous file. |
 
 ## 25. Reserved but not read by any code path yet
 

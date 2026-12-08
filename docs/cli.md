@@ -367,6 +367,7 @@ built-in commands.
 `omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]` /
 `omes health acp [--json] [--profile-home <path>]` /
 `omes health budget [--json] [--profile-home <path>]` /
+`omes health resources [--json] [--previous <snapshot.json>]` /
 `omes health browser-worker [--json] [--worker-id <id>] [--capability-profile <deterministic|ai_assisted>] [--model <id>]`
 
 `omes health` (or `omes health agent`) and `omes health gateway` run the
@@ -904,6 +905,62 @@ Exit codes: 0 status is `ok`/`warn`, 7 status is `unknown`, 2 usage error.
 omes health budget
 omes health budget --json | jq -r '.status'
 omes health budget --profile-home /path/to/profile-home --json
+```
+
+`omes health resources [--json] [--previous <snapshot.json>]` (issue
+[#404](https://github.com/ahliweb/omes/issues/404), via
+[`lib/omes/py/health/resources.py`](../lib/omes/py/health/resources.py)) prints a typed, read-only
+**capacity snapshot** for capacity planning. It is also the `health_resources` operation of the control-job
+allowlist (fixed argv `health resources --json`, no parameters; [jobs.md §5](jobs.md)), so a Control
+Center that only creates typed operation requests can obtain it. The snapshot is capacity evidence only:
+it is not a time series, exporter, dashboard or alert, and no scale, restart or other write action exists
+behind it. It works without root and writes nothing: no state file, no cache, no previous-snapshot store.
+
+What is read, and from where: CPU cores, utilisation (two `/proc/stat` samples 0.25 s apart) and load
+average 1/5/15 from `/proc`; memory and swap from `/proc/meminfo` (`MemAvailable` only, never estimated
+from free memory); disk bytes, percent and inodes for each real block-backed mount (ext*, xfs, btrfs, zfs,
+f2fs, vfat, exfat, ntfs, ...; pseudo filesystems, tmpfs and overlay are not capacity evidence) through
+`os.statvfs`, bind mounts de-duplicated; cumulative per-interface counters from `/proc/net/dev`; per running
+Docker container CPU, memory, restart count and uptime from `docker stats --no-stream` and `docker inspect`
+(a Go template selecting only name, restart count and start time, so environment, command, image and labels
+are never requested); the `hermes-gateway` unit's restart count, uptime, memory and CPU time from
+`systemctl [--user] show` with fixed properties. Commands are fixed argv lists run through the shared
+bounded runner (stdin closed, no shell, no `sudo`, 8 s docker and 3 s systemctl timeouts). Output is bounded:
+at most 64 mounts, 64 interfaces and 50 containers (`truncated: true` when capped).
+
+Honesty rules: every metric is a number or the string `unavailable`; an unreadable value is never `0`,
+`null` or an estimate. A section then has `state` `partial` or `unavailable` and a bounded `reason`
+(`docker_not_found`, `docker_unreachable_or_denied`, `docker_timeout`, `systemctl_not_found`, `statvfs_failed`,
+`inodes_not_reported` for filesystems with no inode table such as FAT, `mounts_unreadable`, ...). Docker
+answering with no running container is a real empty list, a host with no `hermes-gateway` unit is an empty
+`managed_services`, and a swap total of 0 is a real zero because the kernel reports it. `collection` is
+`complete`, `partial` or `unavailable` (CPU and memory both unreadable).
+
+Identity: `host.alias` is the value of `OMES_HOST_ALIAS` if (and only if) it matches
+`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,62}$`; otherwise it is `unavailable` with `alias_not_configured` or `alias_invalid`
+and the value is not echoed. The machine hostname is never substituted. No other environment variable is read
+and no file content is copied into the output (see [configuration.md §24a](configuration.md)).
+
+Delta: network counters are cumulative since boot, so rates need two snapshots. OMES does not keep one:
+pass an earlier snapshot with `--previous <file>` (JSON, at most 1 MiB, validated against the contract) to
+get `delta` (memory-used change, per-interface byte change and bytes per second, disk-used change, container
+restart change, interval). Without it, `delta` is `{"state":"unavailable","reason":"no_previous_snapshot"}`; an
+unreadable, invalid, too large or not-older previous snapshot, or a reboot since then, also yields `unavailable`
+with its reason; a counter that went down is `unavailable` for that interface, never negative.
+
+Exit codes: 0 collection is `complete` or `partial`, 7 collection is `unavailable`, 2 usage error. The
+document is validated against its own schema before it is printed; a mismatch is an internal error (exit 1),
+never printed as evidence. Without `--json` a short human summary is printed instead.
+
+**JSON schema:** `contracts/control-center/v1/health-resources.snapshot.schema.json`. Shape (`U` is the
+literal `"unavailable"`; every `N|U` metric is a non-negative number or `U`):
+`{"schema_version":"1.0.0","kind":"health_resources","observed_at":"2026-12-08T10:01:00Z","collection":"complete|partial|unavailable","host":{"alias":"host-alpha"|U,"alias_reason":"alias_not_configured|alias_invalid","omes_version":"0.7.0"|U,"uptime_seconds":N|U},"cpu":{"state":"available|partial|unavailable","reason":"...","cores":N|U,"utilisation_percent":N|U,"sample_seconds":0.25,"load_average":{"1m":N|U,"5m":N|U,"15m":N|U}},"memory":{"state":"...","memory":{"total_bytes":N|U,"used_bytes":N|U,"available_bytes":N|U},"swap":{"total_bytes":N|U,"used_bytes":N|U,"free_bytes":N|U}},"disks":{"state":"...","truncated":false,"items":[{"mount":"/","fstype":"ext4","state":"...","total_bytes":N|U,"used_bytes":N|U,"free_bytes":N|U,"used_percent":N|U,"inodes_total":N|U,"inodes_used":N|U,"inodes_free":N|U}]},"network":{"state":"...","counters_note":"cumulative since boot; ...","truncated":false,"items":[{"interface":"eth0","rx_bytes":N|U,"tx_bytes":N|U,"rx_packets":N|U,"tx_packets":N|U,"rx_errors":N|U,"tx_errors":N|U,"rx_dropped":N|U,"tx_dropped":N|U}]},"containers":{"state":"...","runtime":"docker","truncated":false,"items":[{"name":"web-1","cpu_percent":N|U,"memory_bytes":N|U,"memory_limit_bytes":N|U,"memory_percent":N|U,"restart_count":N|U,"uptime_seconds":N|U}]},"managed_services":{"state":"...","items":[{"unit":"hermes-gateway","manager_scope":"user|system","active_state":"active|...","restart_count":N|U,"uptime_seconds":N|U,"memory_bytes":N|U,"cpu_usage_nanoseconds":N|U}]},"delta":{"state":"available|partial|unavailable","reason":"...","previous_observed_at":"...","interval_seconds":60,"memory_used_bytes":N|U,"network":[{"interface":"eth0","rx_bytes":N|U,"tx_bytes":N|U,"rx_bytes_per_second":N|U,"tx_bytes_per_second":N|U}],"disks":[{"mount":"/","used_bytes":N|U}],"containers":[{"name":"web-1","restart_count":N|U}]},"reason_codes":["..."]}`
+
+```bash
+omes health resources
+omes health resources --json > /var/tmp/snapshot-1.json
+omes health resources --json --previous /var/tmp/snapshot-1.json | jq '.delta.network'
+OMES_HOST_ALIAS=ws-01 omes health resources --json | jq -r '.collection'
 ```
 
 ## 4.14 `omes audit` (security audits)

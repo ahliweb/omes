@@ -1201,6 +1201,12 @@ and only with the explicit `--active-probe` flag sends one fixed synthetic chat 
 same vetted destination path, plus, only with `--probe-tool-call` / `--probe-stream`, one fixed tool-call and one
 fixed streaming request ([#354](https://github.com/ahliweb/omes/issues/354);
 [docs/ai-inference-serving-architecture.md §3.2](ai-inference-serving-architecture.md)).
+A typed, read-only host capacity snapshot is implemented as `omes health resources` and the
+`health_resources` control-job operation ([#404](https://github.com/ahliweb/omes/issues/404); capability
+`omes.health.resource_snapshot`, observability plane, authority `omes`; see
+[lib/omes/py/health/resources.py](../lib/omes/py/health/resources.py) and
+[docs/control-center-contracts.md §2.4a](control-center-contracts.md)): it reads `/proc`, `statvfs`, `docker stats` and
+`systemctl show` only, writes nothing, and reports unreadable values as `unavailable`, never zero.
 The full policy, regulatory context, standards mapping, and examples are in
 [docs/ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md).
 

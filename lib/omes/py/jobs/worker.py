@@ -38,6 +38,7 @@ from . import worker_signing as signing
 
 SUPPORTED_CAPABILITIES = [
     "status",
+    "health_resources",
     "preflight",
     "backup",
     "restore",
