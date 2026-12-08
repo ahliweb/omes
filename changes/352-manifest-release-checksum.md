@@ -1,0 +1,5 @@
+---
+issue: 352
+type: security
+---
+The worker compatibility manifest now gets its integrity from the existing release evidence bundle instead of a new signing key (owner decision on #352). `scripts/generate-release-bundle.py` writes `worker-compatibility-manifest.json` (`channel: stable`, `integrity.signature_status: checksummed_release_bundle`) into the bundle, lists it in `SHA256SUMS` and `release-manifest.json`, and names it as a subject of `provenance.slsa.json`; `scripts/verify-release-bundle.py` fails closed when it is missing, tampered, unlisted, not covered by the SLSA subjects, schema-invalid, or disagrees with the bundle's version, tag or commit. The schema enum for `signature_status` gains `checksummed_release_bundle` next to `unsigned`; manifests generated from `main` stay `unsigned` and the reference consumer refuses an unreleased manifest that claims release integrity (`integrity_channel_mismatch`). No new key, dependency or asymmetric signing. Not implemented yet (tracked in #352): a published release that carries the manifest, a reviewed installer URI and sha256, and AWCMS builds recorded under `verified_builds`.

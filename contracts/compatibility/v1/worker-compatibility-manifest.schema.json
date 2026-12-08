@@ -180,8 +180,8 @@
         "canonicalization": { "type": "string", "enum": ["json-sorted-keys-2space-lf"] },
         "signature_status": {
           "type": "string",
-          "enum": ["unsigned"],
-          "description": "Signing and publishing as a release asset are Not implemented yet (tracked in #352)."
+          "enum": ["unsigned", "checksummed_release_bundle"],
+          "description": "unsigned = no integrity evidence (unreleased builds from a branch such as main). checksummed_release_bundle = the manifest is a file of the release evidence bundle: listed in SHA256SUMS and release-manifest.json and verified by scripts/verify-release-bundle.py, which also covers the SLSA provenance of the same release. It is not a cryptographic signature; asymmetric signing (Ed25519, Sigstore) is not adopted (owner decision on #352). Only channel stable may carry checksummed_release_bundle."
         }
       }
     },
