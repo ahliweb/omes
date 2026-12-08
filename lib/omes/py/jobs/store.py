@@ -96,7 +96,10 @@ TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled", "expired", "rol
 TRANSITIONS: dict[str, frozenset[str]] = {
     "queued": frozenset({"approved", "cancelled", "expired"}),
     "approved": frozenset({"running", "cancelled", "expired"}),
-    "running": frozenset({"succeeded", "failed", "rolled_back"}),
+    # `running -> cancelled` is reachable ONLY through cancel.cancel_running()
+    # (issue #395), after the recorded executor was proven stopped; nothing in
+    # runner.py or reconcile.py uses it.
+    "running": frozenset({"succeeded", "failed", "rolled_back", "cancelled"}),
     "succeeded": frozenset(),
     "failed": frozenset({"running"}),  # retry re-entry only; runner.py gates this on error.retryable and attempts
     "cancelled": frozenset(),
@@ -566,6 +569,10 @@ def approve(record: dict[str, Any], actor: str, root: Path | None = None, note: 
 
 
 def cancel(record: dict[str, Any], actor: str, root: Path | None = None, note: str = "") -> None:
+    """Cancels a `queued`/`approved` job (nothing is executing). A `running`
+    job is NOT cancelled here: stopping its executor needs identity checks,
+    a signal and read-back proof, which live in `cancel.cancel_running()`
+    (issue #395); this primitive keeps rejecting `running`."""
     if record["state"] not in ("queued", "approved"):
         raise InvalidTransitionError(record["state"], "cancelled")
     from_state = record["state"]

@@ -136,18 +136,20 @@ class TestDefensiveArgvValidation(RunnerTestBase):
     def test_option_like_backup_id_never_reaches_a_real_subprocess_call(self):
         record = self._stored_record_bypassing_schema(backup_id="--yes")
         store.approve(record, actor="approver-1", root=self.root)
-        with mock.patch("subprocess.run") as subprocess_run_mock:
+        with mock.patch("subprocess.run") as subprocess_run_mock, mock.patch("subprocess.Popen") as subprocess_popen_mock:
             updated = runner.run(record, actor="op-1", root=self.root)
         subprocess_run_mock.assert_not_called()
+        subprocess_popen_mock.assert_not_called()
         self.assertEqual(updated["state"], "failed")
         self.assertEqual(updated["error"]["code"], "invalid_argument")
 
     def test_option_like_rollback_ref_never_reaches_a_real_subprocess_call(self):
         record = self._stored_record_bypassing_schema(operation="rollback", rollback_ref="-rf")
         store.approve(record, actor="approver-1", root=self.root)
-        with mock.patch("subprocess.run") as subprocess_run_mock:
+        with mock.patch("subprocess.run") as subprocess_run_mock, mock.patch("subprocess.Popen") as subprocess_popen_mock:
             updated = runner.run(record, actor="op-1", root=self.root)
         subprocess_run_mock.assert_not_called()
+        subprocess_popen_mock.assert_not_called()
         self.assertEqual(updated["state"], "failed")
         self.assertEqual(updated["error"]["code"], "invalid_argument")
 

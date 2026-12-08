@@ -83,6 +83,7 @@ Targets:
             Options: --json  --endpoint <url>  --model <id>
             --scope <loopback|private>  --ca-file <path>  --active-probe
             [--probe-tool-call] [--probe-stream]
+            [--credential-ref file:<abs path>|systemd:<name>]
             --active-probe (issue #354; off by default; flag only, no env
             var) sends ONE fixed, non-sensitive chat request (max_tokens 8,
             no credentials) through the same vetted path; a pass proves
@@ -91,6 +92,14 @@ Targets:
             --active-probe) add one fixed harmless tool-call request and one
             fixed stream:true request, as extra layers
             active_probe_tool_call / active_probe_stream.
+            --credential-ref (issue #354; only valid with --active-probe; flag
+            only, no env var) names a secret_reference, never the secret: an
+            operator-owned 0600/0400 regular file (file:<absolute path>) or a
+            file under $CREDENTIALS_DIRECTORY (systemd:<name>, systemd
+            LoadCredential). The token is read at probe time, sent only as
+            Authorization: Bearer to the vetted destination, and never
+            printed; --json reports only the reference kind and a
+            used|refused status with a reason code.
             (see docs/cli.md and docs/ai-inference-serving-architecture.md)
   acp       Read-only report of the CONFIGURED tool surface of Hermes'
             inbound ACP server (`hermes acp`): platform_toolsets.acp and
@@ -948,7 +957,9 @@ _health_run_agent_runtime() {
 # `omes health inference-endpoint` reports read-only evidence about an
 # already-configured local/private OpenAI-compatible endpoint
 # (lib/omes/py/health/inference_endpoint.py). It sends one metadata GET, no
-# prompt and no credential, and never touches Hermes configuration; the
+# prompt and no credential unless the operator opts in with --active-probe
+# (and, for credentialed endpoints, --credential-ref), and never touches
+# Hermes configuration; the
 # endpoint reference comes only from --endpoint or OMES_INFERENCE_ENDPOINT.
 # This block is self-contained so the ollama/agent/gateway targets above
 # are untouched.
@@ -976,10 +987,10 @@ print("[omes]   note: a pass proves the model id is advertised by a policy-compl
 '
 }
 
-# _health_run_inference_endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <s>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]
+# _health_run_inference_endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <s>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream] [--credential-ref <ref>]]
 _health_run_inference_endpoint() {
   local -a py_args=()
-  local want_json=0 have_active=0 have_extra=0
+  local want_json=0 have_active=0 have_extra=0 have_cred=0
   [[ "${OMES_JSON:-0}" == "1" ]] && want_json=1
 
   while [[ $# -gt 0 ]]; do
@@ -1003,6 +1014,14 @@ _health_run_inference_endpoint() {
         py_args+=("$1" "$2")
         shift 2
         ;;
+      --credential-ref)
+        # The value is a secret_reference (kind:locator), never the secret;
+        # it is still never echoed in a message, in case a token was pasted.
+        [[ $# -ge 2 ]] || omes_die "$OMES_EX_USAGE" "health inference-endpoint: --credential-ref requires a value"
+        have_cred=1
+        py_args+=("$1" "$2")
+        shift 2
+        ;;
       -h | --help)
         _health_usage
         exit "$OMES_EX_OK"
@@ -1012,6 +1031,10 @@ _health_run_inference_endpoint() {
         ;;
     esac
   done
+
+  if [[ "$have_cred" == "1" && "$have_active" != "1" ]]; then
+    omes_die "$OMES_EX_USAGE" "health inference-endpoint: --credential-ref requires --active-probe"
+  fi
 
   if [[ "$have_extra" == "1" && "$have_active" != "1" ]]; then
     omes_die "$OMES_EX_USAGE" "health inference-endpoint: --probe-tool-call and --probe-stream require --active-probe"
@@ -1036,7 +1059,7 @@ _health_run_inference_endpoint() {
 
   if [[ -z "$output" ]]; then
     # argparse rejects a bad --scope with exit 2 and no stdout.
-    [[ "$rc" -eq 2 ]] && omes_die "$OMES_EX_USAGE" "health inference-endpoint: invalid arguments (--scope must be 'loopback' or 'private')"
+    [[ "$rc" -eq 2 ]] && omes_die "$OMES_EX_USAGE" "health inference-endpoint: invalid arguments (--scope must be 'loopback' or 'private'; --credential-ref must be file:<absolute path> or systemd:<name>)"
     log_error "health inference-endpoint: the checker produced no output (exit ${rc})"
     exit "$OMES_EX_PREFLIGHT"
   fi

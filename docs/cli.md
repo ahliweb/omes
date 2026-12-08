@@ -428,7 +428,7 @@ omes health ollama --profile structured --model llama3.1
 OMES_OLLAMA_MODEL=llama3.1 omes health ollama
 ```
 
-`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream]]`
+`omes health inference-endpoint [--json] [--endpoint <url>] [--model <id>] [--scope <loopback|private>] [--ca-file <path>] [--active-probe [--probe-tool-call] [--probe-stream] [--credential-ref file:<abs path>|systemd:<name>]]`
 (issue [#292](https://github.com/ahliweb/omes/issues/292), via
 [`lib/omes/py/health/inference_endpoint.py`](../lib/omes/py/health/inference_endpoint.py),
 [`endpoint_guard.py`](../lib/omes/py/health/endpoint_guard.py) and
@@ -450,12 +450,12 @@ What it does, in order (each is a layer in the JSON):
   multicast, unspecified, shared/CGNAT and reserved addresses fail before any connection is made; IPv4-mapped IPv6 is
   unwrapped and judged as the embedded IPv4 address. There is no override for public addresses.
 - **network / tls / api**: one bounded `GET <prefix>/v1/models` (the entire request allowlist; no prompt, no
-  `Authorization`/`Cookie` header, no proxy variables honored, `Accept-Encoding: identity`) sent to the vetted
+  `Cookie` header, no `Authorization` header unless `--credential-ref` is passed, no proxy variables honored, `Accept-Encoding: identity`) sent to the vetted
   address with the original host name as `Host`/SNI. `https` uses TLS 1.2+ with certificate chain and host name
   verification that can never be disabled (`--ca-file`/`OMES_INFERENCE_CA_FILE` supplies a private CA). Redirects are
   never followed (3xx is `fail`, reason `redirect_not_followed`); the body is capped at 1 MiB; the total deadline is
   `OMES_HEALTH_TIMEOUT` (default 10 s, max 30 s) including a slow-drip server. HTTP 401/403 is `unknown` with reason
-  `auth_required` (OMES never sends a token); 404/405/501 is `fail` (`unsupported_api`); malformed JSON, an
+  `auth_required` (OMES sends a token only with `--active-probe --credential-ref`); 404/405/501 is `fail` (`unsupported_api`); malformed JSON, an
   unexpected shape, an oversized body and a connection that closes mid-response are `fail`; a timeout is `unknown`.
 - **model**: the configured model id (`--model`/`OMES_INFERENCE_MODEL`) is listed by the endpoint (exact match).
   Not configured is `unknown`; absent is `fail` (`model_missing`).
@@ -476,8 +476,8 @@ same loopback/private-only destination policy (metadata, link-local, public and 
 request, with or without the flag), no redirects, verified TLS, the same `OMES_HEALTH_TIMEOUT` deadline for the
 request, and a 64 KiB response cap. The body is fixed and contains no user data: the configured model id, one
 constant user message, `max_tokens` 8, `temperature` 0, `stream` false, no tools. There is no user-supplied prompt or
-URL. No credential, `Authorization` or `Cookie` header is ever sent (this command has no `secret_reference`
-support; a 401/403 is `unknown`/`auth_required`, so authenticated endpoints stay with Hermes provider readiness).
+URL. No credential, `Authorization` or `Cookie` header is sent unless the operator also passes `--credential-ref`
+(see "Credentialed endpoints" below); without it a 401/403 is `unknown`/`auth_required`.
 The prompt and completion text are never logged, persisted or printed: the layer records only a bounded completion
 character count and an allowlisted `finish_reason` (`stop|length|tool_calls|content_filter|other`).
 
@@ -505,7 +505,8 @@ if config, policy, network, api, model, freshness or the plain probe did not pas
 `not_applicable` (`skipped_prior_failure`) and no further request is sent. A failing tool-call layer does not stop the
 stream probe once the plain probe passed. Both reuse every safety property of the plain probe: the same vetted
 loopback/private address, pinned connection, no redirects, verified TLS, the `OMES_HEALTH_TIMEOUT` deadline per
-request, the 64 KiB response cap, no credential header, fixed redacted reasons, and no prompt, tool argument or
+request, the 64 KiB response cap, no credential header unless `--credential-ref` is passed (then the same bearer
+header as the plain probe), fixed redacted reasons, and no prompt, tool argument or
 streamed text in any output or log. Each request is a constant fixture with no user data or user-supplied URL.
 
 - **Tool call** (`--probe-tool-call`): one `POST <prefix>/v1/chat/completions` with the validated model id, one
@@ -535,9 +536,79 @@ streamed text in any output or log. Each request is a constant fixture with no u
   verdict on the model. With the flags, `limits.active_probe.tool_call` / `limits.active_probe.stream` record the
   bounds and `limits.prompt_sent` is `true` once any request was sent.
 
-Not implemented yet (tracked in #354): credentialed (`secret_reference`) endpoints and an operator-supplied or
-per-model fixture. Output without the flag differs from the pre-#354 shape only in the
-`active_probe` layer reason (`active_probe_not_run` replaces `active_probe_not_implemented`).
+**Credentialed endpoints (`--credential-ref`, off by default).** An endpoint that requires a bearer token is
+reached through a `secret_reference`, never through the secret itself (owner decision recorded on issue
+[#354](https://github.com/ahliweb/omes/issues/354), 2026-12-08). The flag takes exactly one of two forms:
+
+| Form | Meaning | Checks |
+| --- | --- | --- |
+| `--credential-ref file:<absolute path>` | An operator-owned regular file holding the token | final path component is not a symlink (`lstat` plus `O_NOFOLLOW`); regular file; owner is the effective uid; mode has no group, other, setuid, setgid or sticky bit (`0600` or `0400`) |
+| `--credential-ref systemd:<name>` | The file `<name>` under `$CREDENTIALS_DIRECTORY` (set by systemd for a unit with `LoadCredential=`) | `<name>` is a plain name (letters, digits, `.` `_` `-`, 1-128 characters, no `/`, no `..`, not starting with `.` or `-`); `$CREDENTIALS_DIRECTORY` is set and an absolute, normalised path; then the same symlink, type and mode checks (the owner check is for the file form only, because systemd chooses the owner) |
+
+It is valid **only together with `--active-probe`** (otherwise exit 2; no environment variable can supply the
+reference or turn credential use on, and `OMES_*`, provider or `*_API_KEY` variables are never read for a token; the
+only variable consulted is systemd's own `CREDENTIALS_DIRECTORY`, and only for the `systemd:` form). A value that
+is not `file:` or `systemd:` is rejected as a usage error with a fixed message that never echoes it, so a token
+pasted by mistake does not reach the terminal or a log. Note the reference itself (a path or a credential name) is
+visible in the local process list; it is not a secret, the token never is on the command line.
+
+The file must hold one token: printable ASCII with no whitespace, at most 4096 bytes, optionally followed by one
+newline (what `echo`, editors and `systemd-creds` add). Behaviour:
+
+- **When it is read.** Only after config and policy have passed and immediately before the first request, once per
+  run. A refused destination, an invalid endpoint or a failed config never causes the file to be opened.
+- **Where it is sent.** As exactly one `Authorization: Bearer <token>` header, on the pinned connection to the already
+  vetted address, on every request of that run: the `GET /v1/models` (without it an authenticated endpoint would
+  answer 401 and the probe could never be reached) and the `--active-probe`, `--probe-tool-call` and `--probe-stream`
+  POSTs. Never in a URL, body, log or any other header; redirects are never followed, so it cannot be carried to
+  another host. A bearer token is **never sent over plain `http` to a non-loopback address** (`credential_plaintext_non_loopback`;
+  use `https` with `--ca-file`, or a loopback endpoint). `https` verification is unchanged.
+- **Fail closed.** If the reference is refused, **no request is made at all** (no unauthenticated fallback), `ready`
+  is `false`, and exit is 7. The token is held in a self-redacting object (`repr`, `str`, `format` and pickling show
+  `[REDACTED]`), is never logged, persisted, echoed in `--json`, or placed in an error message or exception text.
+- **A 401/403 with the credential** is `unknown` with reason `credential_rejected` (the endpoint's decision, not
+  proof the token is bad); without the flag it stays `auth_required`.
+- **No provider selection.** This only attaches a token to the endpoint the operator named. Which provider or model
+  Hermes uses stays Hermes's decision.
+
+`--json` additions, present **only** when `--credential-ref` is passed (so output without it is byte-identical to the
+previous shape): a `credential` layer after `policy` (`pass`, or `fail` with a reason, or `not_applicable` /
+`skipped_prior_failure`), and `limits.credential` with the reference **kind** and a status, never the path or
+contents. `limits.credentials_sent` becomes `true` only when the token was attached to a request that reached the
+HTTP phase.
+
+```json
+"credential": {"status": "pass", "signals": {"kind": "file"}, "authority": "omes-host", "source": "omes-credential-ref", "detail": "file credential reference read and validated; the value is never reported"}
+"limits": {"...": "...", "credentials_sent": true, "credential": {"kind": "file", "status": "used", "reason": null}}
+```
+
+`limits.credential.status` is `used` (read, validated and attached), `refused` (with one of the reason codes below;
+nothing was sent) or `not_used` (`skipped_prior_failure`: config or policy failed first, so the file was not read).
+
+| Reason (`credential` layer and `limits.credential.reason`) | Meaning |
+| --- | --- |
+| `credential_path_invalid` | `file:` path is empty, relative, contains `..`, `//`, a trailing `/`, a NUL or is over 4096 characters |
+| `credential_name_invalid` | `systemd:` name is not a plain credential name (path traversal, `/`, `..`, leading `.`, empty) |
+| `credentials_directory_unset` | `systemd:` form but `$CREDENTIALS_DIRECTORY` is unset or empty |
+| `credentials_directory_invalid` | `$CREDENTIALS_DIRECTORY` is not an absolute, normalised path |
+| `credential_missing` | no such file |
+| `credential_unreadable` | open or read failed (permission, I/O) |
+| `credential_symlink` | the path is a symlink (never followed) |
+| `credential_not_regular` | directory, FIFO, device or socket |
+| `credential_mode_too_open` | any group, other, setuid, setgid or sticky bit (fix with `chmod 600`) |
+| `credential_owner_mismatch` | `file:` form: owner is not the effective uid |
+| `credential_empty` | empty, or only a newline |
+| `credential_too_large` | over 4096 bytes |
+| `credential_malformed` | not one printable-ASCII token (whitespace, extra lines, control or non-ASCII characters) |
+| `credential_changed` | the file was replaced or changed while it was read |
+| `credential_plaintext_non_loopback` | plain `http` to a non-loopback address |
+
+Example: `omes health inference-endpoint --json --active-probe --credential-ref systemd:llm-token --endpoint https://llm.internal:8443 --ca-file /etc/ssl/internal-ca.pem --model my-model`
+inside a unit that has `LoadCredential=llm-token:/etc/omes/llm-token`.
+
+Not implemented yet (tracked in #354): an operator-supplied or per-model fixture. Output without the new flags
+differs from the pre-#354 shape only in the `active_probe` layer reason (`active_probe_not_run` replaces
+`active_probe_not_implemented`).
 
 **A passing result proves** a loopback/private endpoint answered a well-formed model list that contains the
 configured id, over a verified channel if `https`. It does **not** prove the model is loaded, can generate, supports
@@ -590,6 +661,7 @@ omes health inference-endpoint --json --endpoint https://llm.internal:8443 --ca-
 omes health --json inference-endpoint   # no endpoint configured: status "not_applicable", ready false, exit 7
 omes health inference-endpoint --active-probe --endpoint http://127.0.0.1:8000 --model my-model   # opt-in: one fixed synthetic chat request
 omes health inference-endpoint --active-probe --probe-tool-call --probe-stream --endpoint http://127.0.0.1:8000 --model my-model   # opt-in: plus fixed tool-call and streaming probes
+omes health inference-endpoint --json --active-probe --credential-ref file:/etc/omes/llm-token --endpoint http://127.0.0.1:8000 --model my-model   # opt-in: credentialed endpoint (0600 file; token never printed)
 ```
 
 `omes health ai-privacy [--json]` (issue
@@ -823,11 +895,11 @@ is never reported as 0. `host_limits` reports the `hermes-gateway` unit's `Memor
 `scope: "systemctl_runtime_property"`, which means unit properties and not proof of the kernel's effective
 limit; each is `bounded`, `unlimited` (`infinity`) or `unknown`, and the state is `runtime_properties`,
 `not_applicable` (no gateway unit) or `unknown`. Host limits never change `status` or the exit code.
-Compose limits are Not implemented yet (tracked in #359).
+`compose_limits` reports, for each compose-backed agent manifest OMES manages, the declared `mem_limit`, `cpus` and `pids_limit` (parsed from the OMES-rendered `compose.yaml`) and the observed ones (read-only `docker inspect`), each `bounded`, `unlimited` or `unknown` with its deciding and enforcing authority; it is informational and never changes `status` or the exit code (issue #359).
 
 Exit codes: 0 status is `ok`/`warn`, 7 status is `unknown`, 2 usage error.
 
-**JSON schema:** `{"check":"budget_posture","status":"ok|warn|unknown","scope":"configured","scope_note":"...","source":"hermes config get --json","profile_home_override":bool,"observed_at":"...","keys":{"agent.max_turns":{"state":"value","value":90|null}|{"state":"absent"}|{"state":"unknown","reason":"..."},"agent.run_budget_seconds":{...},"agent.loop_caps.max_subagents":{...},"agent.loop_caps.max_web_searches":{...}},"usage":{"tokens":"unknown","cost":"unknown","source":"none","confidence":"none"},"host_limits":{"state":"runtime_properties|not_applicable|unknown","scope":"systemctl_runtime_property","scope_note":"...","unit":"hermes-gateway","manager_scope":"user|system|null","source":"systemctl show","reason":"...","limits":{"memory_max|cpu_quota|tasks_max":{"state":"bounded|unlimited|unknown","value":N,"unit":"bytes|percent_of_one_cpu|tasks","reason":"...","deciding_authority":"...","enforcing_authority":"..."}}},"related_checks":{"delegation_limits":"omes health agent-runtime"},"findings":[{"id":"...","severity":"info|warn","message":"...","key":"...","value":...}],"reason_codes":["..."]}`
+**JSON schema:** `{"check":"budget_posture","status":"ok|warn|unknown","scope":"configured","scope_note":"...","source":"hermes config get --json","profile_home_override":bool,"observed_at":"...","keys":{"agent.max_turns":{"state":"value","value":90|null}|{"state":"absent"}|{"state":"unknown","reason":"..."},"agent.run_budget_seconds":{...},"agent.loop_caps.max_subagents":{...},"agent.loop_caps.max_web_searches":{...}},"usage":{"tokens":"unknown","cost":"unknown","source":"none","confidence":"none"},"host_limits":{"state":"runtime_properties|not_applicable|unknown","scope":"systemctl_runtime_property","scope_note":"...","unit":"hermes-gateway","manager_scope":"user|system|null","source":"systemctl show","reason":"...","limits":{"memory_max|cpu_quota|tasks_max":{"state":"bounded|unlimited|unknown","value":N,"unit":"bytes|percent_of_one_cpu|tasks","reason":"...","deciding_authority":"...","enforcing_authority":"..."}}},"compose_limits":{"state":"compose_services|not_applicable|unknown","scope":"declared_compose_file+docker_inspect_hostconfig","source":"compose.yaml + docker inspect","agents":[{"agent":"...","service":"...","container":"...","declared":{"mem_limit|cpus|pids_limit":{"state":"bounded|unlimited|unknown","value":N,"unit":"bytes|cpus|pids","deciding_authority":"...","enforcing_authority":"..."}},"observed":{...},"agreement":{"mem_limit":"match|differs|unknown"}}]},"related_checks":{"delegation_limits":"omes health agent-runtime"},"findings":[{"id":"...","severity":"info|warn","message":"...","key":"...","value":...}],"reason_codes":["..."]}`
 
 ```bash
 omes health budget
@@ -1406,8 +1478,18 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   `queued` is auto-approved as part of `run` when its operation is in
   `OMES_JOBS_AUTO_APPROVE`.
 - `status`/`list` are read-only.
-- `cancel` moves a `queued`/`approved` job to `cancelled` (not `running`
-  — see docs/jobs.md's state machine for why).
+- `cancel` moves a `queued`/`approved` job to `cancelled`. On a `running` job (#395) it records the
+  cancellation intent, sends SIGTERM only to the recorded executor (pid, boot id and process start
+  time re-verified through a pidfd immediately before the signal; never pid <= 1, this process, its
+  parent or an ancestor; never a process group; no SIGKILL against the executor) and waits up to
+  `OMES_JOBS_CANCEL_WAIT_SECONDS` (default 30). It reports `cancelled` (exit 0) only after a read of
+  the executor's identity proves it stopped. Otherwise it exits 1, the job stays `running` and the
+  result is `failed` / `outcome_unknown` (`retryable` when the executor was signalled but not yet
+  proven gone); an executor that already ended is handed to the `reconcile` read-back and is never
+  reported `cancelled`. `cancelled` means the executor stopped, not that the host is unchanged
+  (`cancellation.partial_effects_possible`). The `running` path applies the same default-deny tenant
+  scope as `reconcile`. With `--json`, stdout is `{"job_id", "outcome", "state", "reason",
+  "error", "cancellation"}`. See [docs/jobs.md](jobs.md) §7.2.
 - `expire` moves every `queued`/`approved` job older than
   `OMES_JOBS_TTL_SECONDS` to `expired`.
 - `reconcile` (#271) finds `running` jobs whose runner process is provably gone
@@ -1427,15 +1509,20 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   `{"reconciled": [...], "unchanged": [...], "skipped_out_of_scope": N}` and
   logs go to stderr; a refusal prints
   `{"error": "tenant_not_configured" | "cross_tenant_rejected", "reason": ...}`
-  instead. See [docs/jobs.md](jobs.md) §7.1 and §9.
+  instead. See [docs/jobs.md](jobs.md) §7.1 and §9. Running it automatically is opt-in and off by
+  default (#395): `OMES_JOBS_TENANT_ID=<tenant> omes install --module job-reconcile-timer` installs a
+  systemd **user** timer (default every 15 minutes, `OMES_JOB_RECONCILE_INTERVAL_MIN`) that only runs
+  `omes job reconcile`; `omes uninstall --module job-reconcile-timer` removes it. See
+  [docs/jobs.md](jobs.md) §7.3.
 
 **Exit codes:** 0 (success; for `run`, only when the job reached
 `succeeded`/`rolled_back`; for `reconcile`, whenever reconciliation itself
 completed, even if it moved a job to `failed`), 1 (error — schema validation
 failure, cross-tenant rejection or `tenant_not_configured` (unset or empty
 `OMES_JOBS_TENANT_ID`; applies to `submit` and to both forms of `reconcile`),
-unknown job for `reconcile --job`, missing approval, invalid state transition, exhausted retries, job failed), 2 (usage
-error).
+unknown job for `reconcile --job`, missing approval, invalid state transition, exhausted retries, job failed, or a
+`cancel` of a `running` job that did not end in a verified stop), 2 (usage
+error). For `cancel`, 0 means the job is `cancelled`.
 
 ### 4.17 Control Center pull-worker: `omes worker`
 

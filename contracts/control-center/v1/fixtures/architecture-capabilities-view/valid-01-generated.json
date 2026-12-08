@@ -23,6 +23,16 @@
     {
       "authority": "awcms",
       "execution_semantics": "external_authority",
+      "id": "awcms.security.findings_projection",
+      "implementation_status": "staged",
+      "name": "AWCMS security findings review queue, approvals and read projection (upstream; proposed)",
+      "omes_module": null,
+      "plane": "business_control",
+      "upstream_project": "awcms"
+    },
+    {
+      "authority": "awcms",
+      "execution_semantics": "external_authority",
       "id": "awcms.tenant.portal",
       "implementation_status": "staged",
       "name": "AWCMS Multi-Tenant Customer Portal",
@@ -39,6 +49,16 @@
       "omes_module": null,
       "plane": "tool_data",
       "upstream_project": "NousResearch/hermes-agent"
+    },
+    {
+      "authority": "platform",
+      "execution_semantics": "deterministic",
+      "id": "boundary.security.database_content_denial",
+      "implementation_status": "logical_boundary",
+      "name": "Zero database-content access boundary enforced by OS and network isolation (logical)",
+      "omes_module": null,
+      "plane": "infrastructure",
+      "upstream_project": "ahliweb/omes"
     },
     {
       "authority": "hermes",
@@ -66,6 +86,26 @@
       "id": "external.observability.siem",
       "implementation_status": "optional_external",
       "name": "Optional SIEM integration (e.g. Wazuh)",
+      "omes_module": null,
+      "plane": "observability",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "external",
+      "execution_semantics": "probabilistic",
+      "id": "external.security.knowledge_corpus",
+      "implementation_status": "optional_external",
+      "name": "Version-pinned cybersecurity knowledge corpus, untrusted content (external, proposed)",
+      "omes_module": null,
+      "plane": "tool_data",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "external",
+      "execution_semantics": "observational",
+      "id": "external.security.runtime_sensors",
+      "implementation_status": "optional_external",
+      "name": "Optional external runtime sensor alert summaries (for example Falco; proposed)",
       "omes_module": null,
       "plane": "observability",
       "upstream_project": "ahliweb/omes"
@@ -196,6 +236,16 @@
       "id": "hermes.agent.security",
       "implementation_status": "delegated_upstream",
       "name": "Hermes Dangerous-Command Approval and Toolset Filtering",
+      "omes_module": null,
+      "plane": "agent_runtime",
+      "upstream_project": "NousResearch/hermes-agent"
+    },
+    {
+      "authority": "hermes",
+      "execution_semantics": "probabilistic",
+      "id": "hermes.agent.security_analyst",
+      "implementation_status": "staged",
+      "name": "Constrained Linux security analyst profile and skill (Hermes-owned, proposed)",
       "omes_module": null,
       "plane": "agent_runtime",
       "upstream_project": "NousResearch/hermes-agent"
@@ -427,6 +477,66 @@
       "implementation_status": "implemented",
       "name": "OMES Model/Runtime Artifact Provenance and Integrity Evidence (threat AI-06)",
       "omes_module": "provenance",
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.security.app_access_adapter",
+      "implementation_status": "staged",
+      "name": "Sanitized reverse-proxy and application-access metadata adapter (proposed, no payload inspection)",
+      "omes_module": null,
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.security.detection_rules",
+      "implementation_status": "staged",
+      "name": "Deterministic Linux threat detection baseline over sanitized events (proposed)",
+      "omes_module": null,
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.security.host_posture_collector",
+      "implementation_status": "staged",
+      "name": "Opt-in least-privilege read-only Linux host posture collector (proposed)",
+      "omes_module": null,
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.security.remediation_contract",
+      "implementation_status": "staged",
+      "name": "Typed remediation proposal contract limited to existing safe host operations (proposed)",
+      "omes_module": null,
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "observational",
+      "id": "omes.security.telemetry_contracts",
+      "implementation_status": "staged",
+      "name": "Security telemetry, finding and privacy-evidence contracts (proposed, allowlist-only)",
+      "omes_module": null,
+      "plane": "observability",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.security.telemetry_sanitiser",
+      "implementation_status": "staged",
+      "name": "Security telemetry privacy sanitiser in front of the egress policy evaluator (proposed; the #380 privacy gateway)",
+      "omes_module": null,
       "plane": "host_control",
       "upstream_project": "ahliweb/omes"
     },

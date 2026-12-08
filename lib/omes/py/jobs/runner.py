@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from . import audit, correlation, identity, store
 
@@ -36,6 +38,42 @@ def _bin_omes() -> Path:
 
 class NotImplementedOperationError(Exception):
     pass
+
+
+class RunCancelledError(Exception):
+    """Raised out of `run()` when this process received a cancellation
+    request (SIGTERM) while executing a job (issue #395). The record is
+    deliberately left `running` and unwritten: `omes job cancel` proves this
+    process is gone and only then moves it to `cancelled`, so a stop is never
+    self-reported by the process that is being stopped."""
+
+
+# Cancellation support (issue #395). While `run()` executes a job, SIGTERM is
+# not "die now" but "stop this run": the handler only sets a flag;
+# `_spawn_and_wait` (main thread) then terminates THIS process's own direct
+# child and `_run_argv` raises RunCancelledError. The handler never signals
+# anything itself, and the only process ever signalled from here is the Popen
+# child this module spawned (never a pid read from a record, never a process
+# group).
+_CANCEL = {"requested": False}
+
+# Seconds the runner waits after SIGTERM to its own child before SIGKILL to
+# that same child, and the poll cadence of the wait loop.
+CHILD_TERM_GRACE_SECONDS = 5.0
+_WAIT_POLL_SECONDS = 0.2
+
+# Value of `runner.cancel_support` recorded with the executor identity: tells
+# `omes job cancel` that this executor stops its child on SIGTERM. A record
+# without it (written before #395) is never signalled.
+CANCEL_SUPPORT_VERSION = 1
+
+
+def _on_cancel_signal(signum: int, frame: Any) -> None:  # noqa: ARG001 - signal handler signature
+    _CANCEL["requested"] = True
+
+
+def _can_install_cancel_handler() -> bool:
+    return threading.current_thread() is threading.main_thread()
 
 
 def build_argv(record: dict[str, Any]) -> list[str] | None:
@@ -135,6 +173,69 @@ def _reject_option_like_argv(argv: list[str]) -> None:
             raise UnsafeArgvError(f"argv element {element!r} looks like a CLI option; refusing to execute")
 
 
+class _SpawnTimeout(Exception):
+    """The child exceeded its deadline; carries whatever output it produced."""
+
+    def __init__(self, stdout: str | None, stderr: str | None) -> None:
+        super().__init__("operation timed out")
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+class _SpawnResult(NamedTuple):
+    returncode: int
+    stdout: str
+    stderr: str
+
+
+def _spawn_and_wait(full_argv: list[str], timeout: float) -> _SpawnResult:
+    """Equivalent of `subprocess.run(..., capture_output=True, text=True,
+    timeout=timeout, check=False)` (raising `_SpawnTimeout` instead of
+    `subprocess.TimeoutExpired`) that also honours a cancellation request
+    (issue #395): on request it sends SIGTERM to its own child, then SIGKILL to
+    that same child after CHILD_TERM_GRACE_SECONDS. Only `proc` (spawned here
+    and still unreaped, so its pid cannot have been reused) is ever signalled."""
+    proc = subprocess.Popen(  # noqa: S603 - fixed literal argv list, never a shell
+        full_argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    deadline = time.monotonic() + timeout
+    term_sent_at: float | None = None
+    try:
+        while True:
+            now = time.monotonic()
+            if _CANCEL["requested"]:
+                if term_sent_at is None:
+                    term_sent_at = now
+                    try:
+                        proc.terminate()
+                    except OSError:
+                        pass
+                elif now - term_sent_at >= CHILD_TERM_GRACE_SECONDS:
+                    try:
+                        proc.kill()
+                    except OSError:
+                        pass
+            remaining = deadline - now
+            if remaining <= 0:
+                proc.kill()
+                stdout, stderr = proc.communicate()
+                raise _SpawnTimeout(stdout, stderr)
+            try:
+                stdout, stderr = proc.communicate(timeout=min(_WAIT_POLL_SECONDS, remaining))
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+        raise
+    return _SpawnResult(proc.returncode, stdout, stderr)
+
+
 def _run_argv(argv: list[str]) -> dict[str, Any]:
     """Runs `argv` (a bin/omes subcommand, or a test-hook override argv)
     and returns a classified, redacted result. Never raises for a
@@ -145,16 +246,12 @@ def _run_argv(argv: list[str]) -> dict[str, Any]:
     _reject_option_like_argv(argv)
     override = _test_argv_override()
     full_argv = override if override is not None else [str(_bin_omes())] + argv
+    if _CANCEL["requested"]:
+        raise RunCancelledError("cancellation requested before the command started")
     started = time.monotonic()
     try:
-        completed = subprocess.run(
-            full_argv,
-            capture_output=True,
-            text=True,
-            timeout=_timeout_seconds(),
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
+        completed = _spawn_and_wait(full_argv, _timeout_seconds())
+    except _SpawnTimeout as exc:
         return {
             "ok": False,
             "timed_out": True,
@@ -175,6 +272,8 @@ def _run_argv(argv: list[str]) -> dict[str, Any]:
             "output_tail": "",
         }
 
+    if _CANCEL["requested"]:
+        raise RunCancelledError("cancellation requested; the command was stopped")
     duration = time.monotonic() - started
     output_tail = audit.capped_redacted_tail((completed.stdout or "") + (completed.stderr or ""))
     parsed_stdout: dict[str, Any] | None = None
@@ -274,7 +373,34 @@ def run(record: dict[str, Any], actor: str, root: Path | None = None) -> dict[st
     retryable error and remaining attempts - see docs/jobs.md's retry
     policy) and returns the updated record. Every branch ends in a
     `save_job` + audit entry; this function never leaves a job in a state
-    that does not match what was persisted."""
+    that does not match what was persisted - with one deliberate exception:
+    if this process is asked to stop (SIGTERM, issue #395) it raises
+    RunCancelledError and leaves the record `running` for `omes job cancel`
+    to verify and finalize (see `RunCancelledError`).
+
+    SIGTERM handling is installed for the whole call, before the record is
+    persisted as `running`, so a cancellation can never arrive in a window
+    where the identity is recorded but the handler is not. It is only
+    installed on the main thread; elsewhere the record carries no
+    `cancel_support` and `omes job cancel` will not signal this process."""
+    _CANCEL["requested"] = False
+    previous_handler: Any = None
+    installed = False
+    if _can_install_cancel_handler():
+        try:
+            previous_handler = signal.signal(signal.SIGTERM, _on_cancel_signal)
+            installed = True
+        except (ValueError, OSError):
+            installed = False
+    try:
+        return _run(record, actor, root, cancel_support=installed)
+    finally:
+        if installed:
+            signal.signal(signal.SIGTERM, previous_handler if previous_handler is not None else signal.SIG_DFL)
+        _CANCEL["requested"] = False
+
+
+def _run(record: dict[str, Any], actor: str, root: Path | None, *, cancel_support: bool) -> dict[str, Any]:
     state = record["state"]
     if state == "failed":
         error = record.get("error") or {}
@@ -299,6 +425,8 @@ def run(record: dict[str, Any], actor: str, root: Path | None = None) -> dict[st
     # Executor identity (issue #271): lets `omes job reconcile` prove this
     # record is orphaned if this process dies before reaching a terminal state.
     record["runner"] = identity.runner_identity()
+    if cancel_support:
+        record["runner"]["cancel_support"] = CANCEL_SUPPORT_VERSION
     store.save_job(record, root)
     audit.append(root, actor=actor, job_id=record["job_id"], event="run_started", to_state="running", ids=correlation.audit_fields(record))
 
