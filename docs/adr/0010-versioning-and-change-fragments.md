@@ -145,7 +145,8 @@ cleared and a `vX.Y.Z` git tag is created matching the new `VERSION`.
   `release-manifest.json` (schema-validated), `sbom.json` (CycloneDX 1.5 format),
   `provenance.slsa.json` (in-toto SLSA v1.0 provenance attestation),
   `compatibility-evidence.json` (fail-closed OS/scenarios), `recovery-evidence.json`,
-  `security-checks.json`, `limitations.json`, and `SHA256SUMS`. Releases cannot proceed
+  `security-checks.json`, `limitations.json`, `worker-compatibility-manifest.json`
+  (issue #352), and `SHA256SUMS`. Releases cannot proceed
   with unverified, missing, or tampered evidence artifacts.
 - **Historical divergence note (`v0.3.0`, issue #168)**: Git tag `v0.3.0` points
   immutably to commit `626751635ca1f43993679cecf076850f86ba0845`. A subsequent

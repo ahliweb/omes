@@ -317,7 +317,7 @@ Read-only evidence for an already-configured local/private OpenAI-compatible inf
 [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks) and
 [docs/ai-inference-serving-architecture.md §3](ai-inference-serving-architecture.md). None of these variables holds a
 secret: the endpoint is a non-secret reference (a URL carrying credentials is rejected and redacted, never used), OMES
-reads no token or API key for this command, and nothing is read from Hermes configuration or private stores.
+reads no token or API key from the environment for this command (a credentialed endpoint is reached only through the explicit `--credential-ref` flag, below), and nothing is read from Hermes configuration or private stores.
 
 | Variable | Flag equivalent | Default | Kind | Meaning |
 |---|---|---|---|---|
@@ -328,6 +328,7 @@ reads no token or API key for this command, and nothing is read from Hermes conf
 | `OMES_HEALTH_TIMEOUT` | — | `10` (seconds) | Operator | Shared with `omes health agent\|gateway\|ollama`. For this command it is the total deadline for DNS, connect, TLS and the single request (clamped to 0.1 to 30 seconds). With `--active-probe` (issue #354) the deadline applies separately to the GET and to the one synthetic POST. |
 | — | `--active-probe` | off | Operator | Opt-in only through this flag; there is deliberately no environment variable, so a stray variable can never cause a prompt to be sent. Sends one fixed, non-sensitive chat request after every other required layer passed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
 | — | `--probe-tool-call`, `--probe-stream` | off | Operator | Opt-in flags, valid only together with `--active-probe` (usage error otherwise); no environment variable. Each adds one more fixed synthetic request (a fixed harmless tool-call fixture, a fixed `stream: true` fixture) and its own layer, after the plain probe passed; see docs/cli.md §4.13. |
+| — | `--credential-ref file:<abs path>\|systemd:<name>` | off | Operator | Issue #354. Names a `secret_reference` (never the secret): an operator-owned `0600`/`0400` regular file, or a file under `$CREDENTIALS_DIRECTORY` (systemd `LoadCredential=`). Valid only together with `--active-probe` (usage error otherwise). There is deliberately no environment variable that supplies, names or enables a credential; the only variable consulted is systemd's own `CREDENTIALS_DIRECTORY`, and only for the `systemd:` form. The token is read at probe time, sent only as `Authorization: Bearer` to the vetted destination, and never logged or printed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
 
 ## 25. Reserved but not read by any code path yet
 
