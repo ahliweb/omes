@@ -1421,8 +1421,18 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   `queued` is auto-approved as part of `run` when its operation is in
   `OMES_JOBS_AUTO_APPROVE`.
 - `status`/`list` are read-only.
-- `cancel` moves a `queued`/`approved` job to `cancelled` (not `running`
-  — see docs/jobs.md's state machine for why).
+- `cancel` moves a `queued`/`approved` job to `cancelled`. On a `running` job (#395) it records the
+  cancellation intent, sends SIGTERM only to the recorded executor (pid, boot id and process start
+  time re-verified through a pidfd immediately before the signal; never pid <= 1, this process, its
+  parent or an ancestor; never a process group; no SIGKILL against the executor) and waits up to
+  `OMES_JOBS_CANCEL_WAIT_SECONDS` (default 30). It reports `cancelled` (exit 0) only after a read of
+  the executor's identity proves it stopped. Otherwise it exits 1, the job stays `running` and the
+  result is `failed` / `outcome_unknown` (`retryable` when the executor was signalled but not yet
+  proven gone); an executor that already ended is handed to the `reconcile` read-back and is never
+  reported `cancelled`. `cancelled` means the executor stopped, not that the host is unchanged
+  (`cancellation.partial_effects_possible`). The `running` path applies the same default-deny tenant
+  scope as `reconcile`. With `--json`, stdout is `{"job_id", "outcome", "state", "reason",
+  "error", "cancellation"}`. See [docs/jobs.md](jobs.md) §7.2.
 - `expire` moves every `queued`/`approved` job older than
   `OMES_JOBS_TTL_SECONDS` to `expired`.
 - `reconcile` (#271) finds `running` jobs whose runner process is provably gone
@@ -1442,15 +1452,20 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   `{"reconciled": [...], "unchanged": [...], "skipped_out_of_scope": N}` and
   logs go to stderr; a refusal prints
   `{"error": "tenant_not_configured" | "cross_tenant_rejected", "reason": ...}`
-  instead. See [docs/jobs.md](jobs.md) §7.1 and §9.
+  instead. See [docs/jobs.md](jobs.md) §7.1 and §9. Running it automatically is opt-in and off by
+  default (#395): `OMES_JOBS_TENANT_ID=<tenant> omes install --module job-reconcile-timer` installs a
+  systemd **user** timer (default every 15 minutes, `OMES_JOB_RECONCILE_INTERVAL_MIN`) that only runs
+  `omes job reconcile`; `omes uninstall --module job-reconcile-timer` removes it. See
+  [docs/jobs.md](jobs.md) §7.3.
 
 **Exit codes:** 0 (success; for `run`, only when the job reached
 `succeeded`/`rolled_back`; for `reconcile`, whenever reconciliation itself
 completed, even if it moved a job to `failed`), 1 (error — schema validation
 failure, cross-tenant rejection or `tenant_not_configured` (unset or empty
 `OMES_JOBS_TENANT_ID`; applies to `submit` and to both forms of `reconcile`),
-unknown job for `reconcile --job`, missing approval, invalid state transition, exhausted retries, job failed), 2 (usage
-error).
+unknown job for `reconcile --job`, missing approval, invalid state transition, exhausted retries, job failed, or a
+`cancel` of a `running` job that did not end in a verified stop), 2 (usage
+error). For `cancel`, 0 means the job is `cancelled`.
 
 ### 4.17 Control Center pull-worker: `omes worker`
 
