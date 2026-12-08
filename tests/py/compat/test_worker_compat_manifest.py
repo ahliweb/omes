@@ -142,6 +142,23 @@ class TestProducer(unittest.TestCase):
             self.assertIn(header, sign_src)
         self.assertNotIn("hmac", (worker_src + sign_src).lower())
 
+    def test_key_lifecycle_operations_are_advertised_and_pinned(self):
+        # Issue #362: rotate_key and revoke_key are advertised only while the worker really has them and
+        # their four contract files are part of the pinned digest.
+        from jobs import worker_keys
+
+        m = gen.build_manifest()
+        self.assertEqual(m["worker_protocol"]["operations"], list(gen.WORKER_OPERATIONS))
+        for op in ("rotate_key", "revoke_key"):
+            self.assertIn(op, m["worker_protocol"]["operations"])
+        paths = {f["path"] for f in m["control_contract"]["files"]}
+        for name in ("rotate-key", "revoke-key"):
+            for side in ("request", "response"):
+                self.assertIn(f"contracts/control-center/v1/worker-{name}.{side}.schema.json", paths)
+        self.assertIn(worker_keys.ROTATE_ENDPOINT_PATH, worker_keys.WORKER_ENDPOINT_PATHS)
+        self.assertIn(worker_keys.REVOKE_ENDPOINT_PATH, worker_keys.WORKER_ENDPOINT_PATHS)
+        self.assertTrue(callable(worker_keys.rotate_key) and callable(worker_keys.revoke_key))
+
     def test_platform_versions_match_detect_sh(self):
         detect = (REPO_ROOT / "lib" / "omes" / "detect.sh").read_text(encoding="utf-8")
         for entry in gen.PLATFORM_OS:

@@ -32,6 +32,38 @@ trailing newline):
 The enroll request itself carries no X-OMES-* headers: the Control Center does not know the key yet, so
 there is nothing to verify a header signature against; its proof is `challenge_signature`.
 
+Key rotation (signed by the OLD key to prove continuity AND by the NEW key to prove possession; both
+signatures cover the same context-bound canonical string; the request carries no X-OMES-* headers because
+the two body signatures are its authentication; UTF-8, `\\n` separated, no trailing newline):
+
+    OMES-WORKER-ROTATE-V1
+    <worker_id>
+    <tenant_id>
+    <server_id>
+    <old_key_id: base64 of the raw 32-byte public key currently registered>
+    <new_public_key: base64 of the raw 32 bytes>
+    <idempotency_key>
+    <correlation_id>
+    <nonce>
+    <timestamp>
+
+Local revocation notice (signed once by the key being revoked; that is the only credential the Control
+Center can check, and `sign_revocation_notice` is the single place a revoked key may still sign, and only
+this canonical string):
+
+    OMES-WORKER-REVOKE-V1
+    <worker_id>
+    <tenant_id>
+    <server_id>
+    <key_id>
+    <reason>
+    <idempotency_key>
+    <correlation_id>
+    <nonce>
+    <timestamp>
+
+A key revoked on this host leaves a `<key file>.revoked` marker; `sign_bytes` refuses to sign while it exists.
+
 Verification and replay handling (nonce store, clock skew) belong to the Control Center and are
 Not implemented yet (tracked in #362). `verify_signature` below is a reference for tests only.
 """
@@ -51,6 +83,9 @@ from pathlib import Path
 
 SIGNATURE_VERSION = "OMES-WORKER-SIG-V1"
 ENROLL_PROOF_VERSION = "OMES-WORKER-ENROLL-V1"
+ROTATE_PROOF_VERSION = "OMES-WORKER-ROTATE-V1"
+REVOKE_PROOF_VERSION = "OMES-WORKER-REVOKE-V1"
+REVOKED_MARKER_SUFFIX = ".revoked"
 ALGORITHM = "ed25519"
 KEY_FILE_NAME = "worker_ed25519.key"
 HEADER_WORKER_ID = "X-OMES-Worker-Id"
@@ -69,6 +104,10 @@ _TIMESTAMP_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]
 
 class SigningError(Exception):
     """Key generation or signing failed. Callers must not send an unsigned request."""
+
+
+class RevokedKeyError(SigningError):
+    """The key was revoked on this host; it signs nothing more. Re-enroll to get a new key."""
 
 
 def now_iso() -> str:
@@ -151,8 +190,22 @@ def public_key_b64(key_path: Path | str) -> str:
     return base64.b64encode(public_key_raw(key_path)).decode("ascii")
 
 
-def sign_bytes(key_path: Path | str, message: bytes) -> bytes:
-    """Return the raw 64-byte Ed25519 signature of `message`."""
+def revoked_marker_path(key_path: Path | str) -> Path:
+    """The marker file that records a local revocation of the key at `key_path`."""
+    p = Path(key_path)
+    return p.with_name(p.name + REVOKED_MARKER_SUFFIX)
+
+
+def check_not_revoked(key_path: Path | str) -> None:
+    """Fail closed: a present marker (even an unreadable one) means the key must not sign."""
+    if os.path.lexists(revoked_marker_path(key_path)):
+        raise RevokedKeyError(
+            "the worker key was revoked on this host and is no longer used for signing; "
+            "re-enroll with 'omes worker enroll --endpoint <url> --tenant <id> --server <id> --challenge <token>'"
+        )
+
+
+def _sign_unchecked(key_path: Path | str, message: bytes) -> bytes:
     openssl = _openssl()
     key = check_key_file(key_path)
     with tempfile.TemporaryDirectory(prefix="omes-sig-") as td:  # mode 0700
@@ -162,6 +215,12 @@ def sign_bytes(key_path: Path | str, message: bytes) -> bytes:
     if len(sig) != 64:
         raise SigningError("unexpected signature length from openssl")
     return sig
+
+
+def sign_bytes(key_path: Path | str, message: bytes) -> bytes:
+    """Return the raw 64-byte Ed25519 signature of `message`. Refuses a key revoked on this host."""
+    check_not_revoked(key_path)
+    return _sign_unchecked(key_path, message)
 
 
 def _reject_line_breaks(**fields: str) -> None:
@@ -189,6 +248,70 @@ def sign_challenge(
     """Proof of possession: base64 raw signature over the `OMES-WORKER-ENROLL-V1` canonical string."""
     message = enrollment_proof_message(enrollment_challenge, tenant_id, server_id, public_key)
     return base64.b64encode(sign_bytes(key_path, message)).decode("ascii")
+
+
+def _b64(raw: bytes) -> str:
+    return base64.b64encode(raw).decode("ascii")
+
+
+def rotation_message(
+    worker_id: str, tenant_id: str, server_id: str, old_key_id: str, new_public_key: str,
+    idempotency_key: str, correlation_id: str, nonce: str, timestamp: str,
+) -> bytes:
+    """Canonical message of a key rotation (`OMES-WORKER-ROTATE-V1`), bound to its context."""
+    _reject_line_breaks(
+        worker_id=worker_id, tenant_id=tenant_id, server_id=server_id, old_key_id=old_key_id,
+        new_public_key=new_public_key, idempotency_key=idempotency_key, correlation_id=correlation_id,
+        nonce=nonce, timestamp=timestamp,
+    )
+    if not _TIMESTAMP_RE.match(timestamp):
+        raise SigningError("timestamp must be UTC YYYY-MM-DDTHH:MM:SSZ")
+    if not _NONCE_RE.match(nonce):
+        raise SigningError("nonce has an invalid shape")
+    return "\n".join([
+        ROTATE_PROOF_VERSION, worker_id, tenant_id, server_id, old_key_id, new_public_key,
+        idempotency_key, correlation_id, nonce, timestamp,
+    ]).encode("utf-8")
+
+
+def sign_rotation(
+    old_key_path: Path | str, new_key_path: Path | str, message: bytes,
+) -> tuple[str, str]:
+    """Return (old_key_signature, new_key_signature) as base64 over the same rotation message.
+
+    The old key proves continuity (it is the registered identity), the new key proves possession.
+    A key revoked on this host cannot be rotated: `sign_bytes` refuses it.
+    """
+    if not message.startswith((ROTATE_PROOF_VERSION + "\n").encode("utf-8")):
+        raise SigningError("not a rotation message")
+    return _b64(sign_bytes(old_key_path, message)), _b64(sign_bytes(new_key_path, message))
+
+
+def revocation_message(
+    worker_id: str, tenant_id: str, server_id: str, key_id: str, reason: str,
+    idempotency_key: str, correlation_id: str, nonce: str, timestamp: str,
+) -> bytes:
+    """Canonical message of a local revocation notice (`OMES-WORKER-REVOKE-V1`)."""
+    _reject_line_breaks(
+        worker_id=worker_id, tenant_id=tenant_id, server_id=server_id, key_id=key_id, reason=reason,
+        idempotency_key=idempotency_key, correlation_id=correlation_id, nonce=nonce, timestamp=timestamp,
+    )
+    if not _TIMESTAMP_RE.match(timestamp):
+        raise SigningError("timestamp must be UTC YYYY-MM-DDTHH:MM:SSZ")
+    if not _NONCE_RE.match(nonce):
+        raise SigningError("nonce has an invalid shape")
+    return "\n".join([
+        REVOKE_PROOF_VERSION, worker_id, tenant_id, server_id, key_id, reason,
+        idempotency_key, correlation_id, nonce, timestamp,
+    ]).encode("utf-8")
+
+
+def sign_revocation_notice(key_path: Path | str, message: bytes) -> str:
+    """Sign a revocation notice with the key being revoked. The only signing path a revoked key keeps,
+    and it signs nothing but an `OMES-WORKER-REVOKE-V1` message."""
+    if not message.startswith((REVOKE_PROOF_VERSION + "\n").encode("utf-8")):
+        raise SigningError("not a revocation message")
+    return _b64(_sign_unchecked(key_path, message))
 
 
 def canonical_string(method: str, path: str, body: bytes, nonce: str, timestamp: str) -> bytes:

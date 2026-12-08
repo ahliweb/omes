@@ -28,8 +28,8 @@ Every field comes from a repository fact; nothing is typed by hand at release ti
 |---|---|
 | `product_version` | `VERSION` |
 | `channel`, `release_tag`, `release_time`, `commit_sha` | Producer arguments. `stable` needs all three and `release_tag == v<VERSION>`; `unreleased` carries none |
-| `worker_protocol` | Pull-worker facts: outbound HTTPS only, operations `enroll`, `poll`, `result`, `heartbeat`. `request_signing` is `ed25519-v1` because `lib/omes/py/jobs/worker.py` signs poll, result and heartbeat requests (issue #362); it describes the worker only, and Control Center verification is Not implemented yet (tracked in #362). A test pins the value |
-| `control_contract` | sha256 of each pinned `contracts/control-center/v1` worker schema plus `operation-request`, and one digest over the sorted `path:sha256` lines |
+| `worker_protocol` | Pull-worker facts: outbound HTTPS only, operations `enroll`, `poll`, `result`, `heartbeat`, `rotate_key`, `revoke_key` (the last two are the key lifecycle requests of issue #362, advertised only while `jobs/worker_keys.py` provides them). `request_signing` is `ed25519-v1` because `lib/omes/py/jobs/worker.py` signs poll, result and heartbeat requests (issue #362); it describes the worker only, and Control Center verification is Not implemented yet (tracked in #362). A test pins the value |
+| `control_contract` | sha256 of each pinned `contracts/control-center/v1` worker schema plus `operation-request` and the four key rotation/revocation schemas, and one digest over the sorted `path:sha256` lines |
 | `awcms_omes_control` | Declared contract range (`>= contract_version`, `< next major`) and `verified_builds`, empty until tested fixtures exist |
 | `platform_support` | Supported Ubuntu/Mint versions and architectures, mirroring `lib/omes/detect.sh` |
 | `capability_posture` | The same `capability_registry_digest` formula the worker puts in its heartbeat, the worker operation allowlist and the pinned Hermes baseline from `architecture/capabilities.json` |

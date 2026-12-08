@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/control-center/v1/worker-rotate-key.response.schema.json",
+  "title": "worker-rotate-key.response",
+  "description": "Control Center answer to worker-rotate-key.request (ADR-0027, issue #362). The worker echo-checks tenant_id, server_id, worker_id, old_key_id, new_key_id and idempotency_key against its own request and switches keys only on `rotated` or `already_rotated`; any other answer, a mismatch, a schema violation, a timeout or a 5xx leaves both keys in place as outcome_unknown. `rejected` means the rotation was NOT applied. `already_rotated` is the idempotent answer to a retry whose old_key_id was the worker's previous key and whose new_public_key is its current key, with both signatures verifying. Response signing is Not implemented yet (tracked in #362); authenticity rests on TLS.",
+  "type": "object",
+  "required": [
+    "status",
+    "tenant_id",
+    "server_id",
+    "worker_id",
+    "old_key_id",
+    "new_key_id",
+    "idempotency_key",
+    "processed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "rotated",
+        "already_rotated",
+        "rejected"
+      ]
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "server_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "worker_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "old_key_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "Echo of the request's old_key_id."
+    },
+    "new_key_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]{43}=$",
+      "description": "The key the Control Center now holds for this worker (rotated, already_rotated) or the key it refused (rejected); equals the request's new_public_key."
+    },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$",
+      "description": "Echo of the request's idempotency_key."
+    },
+    "processed_at": {
+      "type": "string"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{2,63}$",
+      "description": "Closed-vocabulary refusal reason for status rejected; never free text."
+    }
+  }
+}

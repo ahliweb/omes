@@ -1533,14 +1533,68 @@ omes worker enroll --endpoint <url> --tenant <id> --server <id> --challenge <tok
 omes worker poll [--once]
 omes worker heartbeat
 omes worker status
+omes worker rotate-key [--json] [--dry-run]
+omes worker revoke-key [--json] [--dry-run] [--reason operator_requested|suspected_compromise|decommission] [--no-notify]
 ```
 
 - `enroll` initiates single-use challenge verification against the Control Center, exchanges Ed25519 public keys, and persists worker credentials mode `0600` under `<state-dir>/worker/credentials.json`.
 - `poll` polls for queued jobs targeting this server, validates schema, tenant, and server scope, submits to `lib/omes/py/jobs/store.py`, executes through `lib/omes/py/jobs/runner.py`, and posts sanitized execution results back to the Control Center.
 - `heartbeat` transmits host telemetry (load, disk, memory, uptime, version) and confirms host liveness.
-- `status` displays current enrollment status, worker ID, and endpoint configuration.
+- `status` displays current enrollment status, worker ID, and endpoint configuration (and whether the key was revoked on this host).
+- `rotate-key` (issue #362) replaces the worker Ed25519 key. It generates a new key in a new `0600` file next to the current one, sends an `OMES-WORKER-ROTATE-V1` request signed by the **old** key (continuity) and by the **new** key (possession) to `POST /api/v1/worker/rotate-key`, and switches to the new key **only after** a schema-valid success response whose echoed ids match. The old private key file is then removed with `unlink` (not a secure erase). `--dry-run` is a preflight: it writes nothing, sends nothing, signs a request with the old key and a throwaway new key and validates it against the contract. A timeout, a 5xx/408/429, an unverifiable or mismatching answer keeps **both** keys and reports `outcome_unknown`; running `omes worker rotate-key` again resumes with the same new key and the same idempotency key (a Control Center that already switched answers `already_rotated`, and the switch is finished). If a pending rotation cannot be resumed, re-enroll.
+- `revoke-key` (issue #362) revokes the current key **on this host first** (a `0600` marker next to the key file; the worker then signs nothing more and `omes worker enroll` is required), discards a pending rotation, then notifies the Control Center with a notice signed by the revoked key (`POST /api/v1/worker/revoke-key`). Offline, rejected or unverifiable: the host stays revoked and the result says the Control Center was **not** notified (`server_notified: false`); re-running the command resends the notice with the same idempotency key. `--no-notify` revokes locally only.
 
-**Exit codes:** 0 (success), 1 (error / unenrolled), 2 (usage error).
+`--json` prints exactly one object with `command`, `ok`, `exit_code`, `outcome`, ids and key ids only (never key material):
+
+```json
+{
+  "command": "worker rotate-key",
+  "ok": true,
+  "exit_code": 0,
+  "outcome": "rotated",
+  "worker_id": "wrk-srv-prod-01-001",
+  "tenant_id": "tenant-acme",
+  "server_id": "srv-prod-01",
+  "old_key_id": "<base64 of the old raw public key>",
+  "new_key_id": "<base64 of the new raw public key>",
+  "correlation_id": "corr_<hex>",
+  "idempotency_key": "idem_rotate_<hex>",
+  "attempt": 1,
+  "dry_run": false,
+  "resumed": false,
+  "server": {"verdict": "confirmed", "code": "rotated", "http_status": null},
+  "verified": true,
+  "old_key_file_removed": true,
+  "secure_erase": false,
+  "audit_recorded": true,
+  "state": {"active": "new", "pending_key_file_present": false, "rollback_key_file_present": false},
+  "next_step": "run 'omes worker heartbeat' to confirm the Control Center accepts the new key"
+}
+```
+
+A `revoke-key` result for a host that could not reach the Control Center looks like this (exit code 8; the host is revoked regardless):
+
+```json
+{
+  "command": "worker revoke-key",
+  "ok": false,
+  "exit_code": 8,
+  "outcome": "revoked",
+  "local_revoked": true,
+  "server_notified": false,
+  "server_notification": "unreachable",
+  "server": {"code": "transport_error", "http_status": null},
+  "key_id": "<base64 of the revoked raw public key>",
+  "reason": "operator_requested",
+  "reenroll_required": true,
+  "idempotency_key": "idem_revoke_<hex>",
+  "next_step": "this host is revoked but the Control Center was NOT told: run 'omes worker revoke-key' again when it is reachable, or revoke the worker in the Control Center directly"
+}
+```
+
+`rotate-key` outcomes: `rotated`, `rejected` (the Control Center refused; the old key is unchanged and the new key discarded), `outcome_unknown`, `dry_run`, `refused` (preflight failed, `error.code` names the reason, for example `key_revoked`, `not_enrolled`, `key_mismatch`). `revoke-key` outcomes: `revoked`, `already_revoked`, `dry_run`, `refused`, with `server_notification` one of `confirmed`, `skipped`, `unreachable`, `unknown`, `rejected`, `not_sent`.
+
+**Exit codes:** 0 (success), 1 (error / unenrolled / refused / rejected by the Control Center), 2 (usage error), 8 (`rotate-key` ended `outcome_unknown`, or `revoke-key` revoked this host but the Control Center was not confirmed to have been told). Control Center verification of these requests and the AWCMS re-vendor are Not implemented yet (tracked in #362).
 
 
 

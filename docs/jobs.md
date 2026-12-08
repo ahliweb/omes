@@ -626,9 +626,61 @@ heartbeat request is signed (`X-OMES-Worker-Id`, `X-OMES-Timestamp`,
 [contracts/README.md](../contracts/README.md)); a request that cannot be signed is
 never sent. Enrollment fails closed when OpenSSL is missing or lacks Ed25519.
 Credentials from before #362 held a fabricated key and are refused with a
-re-enrollment message, not migrated. **Not implemented yet (tracked in #362):**
-the Control Center verifying the proof of possession, signatures, nonce replay and
-clock skew, and key rotation or revocation.
+re-enrollment message, not migrated.
+
+**Key rotation and local revocation (issue #362, ADR-0027 section 7).**
+`omes worker rotate-key [--json] [--dry-run]` generates a new Ed25519 key in a new
+`0600` file next to the current one (`worker_ed25519.key.next`, same `0700` directory,
+in no backup) and sends one `OMES-WORKER-ROTATE-V1` request to the allowlisted
+endpoint `POST /api/v1/worker/rotate-key`. The request binds the worker id, tenant,
+server, old key id, new public key, idempotency key, correlation id, nonce and
+timestamp, and is signed by the **old** key (continuity) **and** the **new** key
+(possession). Rotation is a worker transport request, not a job operation: the
+safe-operation allowlist and `operation-request.schema.json` are unchanged, and the
+worker talks to a closed set of six endpoint paths. State machine, persisted in
+`worker/rotation.json` (`0600`, ids and outcome codes only, no key material):
+
+| State | Meaning | Keys on disk | Next |
+|---|---|---|---|
+| (none) | no rotation in flight | active key | `rotate-key` prepares |
+| `prepared` | new key generated, attempt not finished | active + `.next` | a crash mid-send is treated as unknown on resume |
+| `outcome_unknown` | timeout, 5xx, 408/429, unverifiable or mismatching answer, or a rejection of a retry | active + `.next` (both kept) | run `rotate-key` again |
+| `server_confirmed` | verified `rotated`/`already_rotated`; local switch not finished | active + `.next` | rolled **forward** only, with no network request; `poll`/`heartbeat` finish it first |
+| (done) | credentials, key file and public key agree on the new key | new key only; the old key file is unlinked (not a secure erase) | `omes worker heartbeat` confirms with the server |
+
+The switch happens only after a schema-valid success response whose echoed ids match
+this request; a timeout or accepted-but-unverified answer is never success. Both keys
+are kept on an unknown outcome and the CLI reports `outcome_unknown` (exit 8). Retry and
+reconcile path: run `omes worker rotate-key` again. It resumes with the same new key and
+the same idempotency key but a fresh nonce and timestamp; a Control Center that already
+applied the first attempt answers `already_rotated` and the worker finishes the local
+switch. A rejection that arrives after an earlier unknown attempt is itself treated as
+unknown, because the earlier attempt may have been applied; if a pending rotation can
+no longer be resumed (for example its key file is gone) the way out is a fresh
+`omes worker enroll`, which also clears the pending rotation. A rejection on the
+first attempt discards the new key and leaves the old key unchanged. Each step appends
+hash-chained evidence (`worker_key_rotation_*`, key ids and outcome codes only) to
+`jobs/audit.jsonl`, and `--dry-run` signs a request with a throwaway new key and
+validates it against `worker-rotate-key.request` without writing or sending anything.
+
+`omes worker revoke-key [--json] [--dry-run] [--reason ...] [--no-notify]` revokes the
+current key on this host **first**: a `0600` marker `worker_ed25519.key.revoked` makes
+`worker_signing.sign_bytes` refuse to sign (poll, result, heartbeat and rotation all
+fail, nothing is sent), a pending rotation is discarded, and re-enrollment is required
+(`omes worker enroll` clears the marker). The Control Center is then told with an
+`OMES-WORKER-REVOKE-V1` notice signed by the revoked key at
+`POST /api/v1/worker/revoke-key`. If it is offline, rejects, or answers something
+unverifiable, the host stays revoked and the result says so
+(`server_notified: false`, exit 8, or 1 for an explicit rejection); re-running the
+command resends the notice with the same idempotency key. See
+[cli.md section 4.17](cli.md#417-control-center-pull-worker-omes-worker) for the
+interface and the `--json` shape.
+
+**Not implemented yet (tracked in #362):** the Control Center verifying the proof of
+possession, request signatures, rotation and revocation requests, nonce replay and
+clock skew, its key registry update and `already_rotated`/idempotent answers (the
+fake verifier in `tests/py/jobs/test_worker_keys.py` is a reference only), response
+signing, and the AWCMS re-vendor of the four new contracts.
 
 **Effective-tenant precedence (`store.resolve_local_tenant()`).** There is
 one resolver, used by `store.submit()` and by orphan reconciliation

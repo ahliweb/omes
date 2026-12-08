@@ -67,6 +67,10 @@ REQUEST_SIGNING = "ed25519-v1"
 SIGNATURE_STATUS_UNRELEASED = "unsigned"
 SIGNATURE_STATUS_RELEASE = "checksummed_release_bundle"
 
+# Worker protocol operations the shipped worker can perform. `rotate_key` and `revoke_key` are the
+# key-lifecycle requests of issue #362 (jobs/worker_keys.py); a unit test pins this list to the worker.
+WORKER_OPERATIONS = ("enroll", "poll", "result", "heartbeat", "rotate_key", "revoke_key")
+
 # The files a worker or its Control Center peer must agree on byte for byte.
 CONTRACT_FILES = (
     "operation-request",
@@ -78,6 +82,12 @@ CONTRACT_FILES = (
     "worker-poll.response",
     "worker-result.request",
     "worker-result.response",
+    # Key rotation and local revocation (issue #362); the worker only sends these, Control Center
+    # verification is Not implemented yet (tracked in #362).
+    "worker-rotate-key.request",
+    "worker-rotate-key.response",
+    "worker-revoke-key.request",
+    "worker-revoke-key.response",
 )
 
 # Mirrors lib/omes/detect.sh detect_tier (a unit test checks the versions).
@@ -152,7 +162,7 @@ def build_manifest(
             "name": "omes-pull-worker",
             "version": WORKER_PROTOCOL_VERSION,
             "transport": "outbound_https_pull",
-            "operations": ["enroll", "poll", "result", "heartbeat"],
+            "operations": list(WORKER_OPERATIONS),
             "request_signing": REQUEST_SIGNING,
         },
         "control_contract": {

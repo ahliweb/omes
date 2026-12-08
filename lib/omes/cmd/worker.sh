@@ -18,7 +18,7 @@ cmd_worker() {
   local py_root="${OMES_ROOT}/lib/omes/py"
 
   if [[ "$#" -eq 0 ]]; then
-    printf '[omes] usage: omes worker <enroll|poll|heartbeat|status> [args...]\n' >&2
+    printf '[omes] usage: omes worker <enroll|poll|heartbeat|status|rotate-key|revoke-key> [args...]\n' >&2
     return 2
   fi
 

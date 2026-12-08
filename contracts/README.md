@@ -233,6 +233,67 @@ Control Center verification is Not implemented yet (tracked in #362). The refere
 implementation of the signer is `lib/omes/py/jobs/worker_signing.py`; the test
 fake verifier is in `tests/py/jobs/test_worker_signing.py`.
 
+### Change: issue #362 (worker key rotation and local revocation)
+
+Issue #362 adds four **new** files to `v1`; nothing existing changed, so this is purely additive:
+`worker-rotate-key.request`, `worker-rotate-key.response`, `worker-revoke-key.request` and
+`worker-revoke-key.response` (each with valid and invalid fixtures), for the worker-initiated requests
+`POST /api/v1/worker/rotate-key` and `POST /api/v1/worker/revoke-key`. They are worker transport requests, not
+job operations: `operation-request.schema.json` and the safe-operation allowlist are **not** extended, and no
+schema declares a command, shell or argv field (guard C1). The worker talks to a closed set of six endpoint
+paths (`worker_keys.WORKER_ENDPOINT_PATHS`). The key id in v1 is the base64 of the raw 32-byte public key.
+
+Key rotation (`OMES-WORKER-ROTATE-V1`) is signed twice over **one** string, joined by a single `\n` (no
+trailing newline), UTF-8 encoded: the old key proves continuity (`old_key_signature`), the new key proves
+possession (`new_key_signature`):
+
+```text
+OMES-WORKER-ROTATE-V1
+<worker_id>
+<tenant_id>
+<server_id>
+<old_key_id>
+<new_public_key>
+<idempotency_key>
+<correlation_id>
+<nonce>
+<timestamp>
+```
+
+Local revocation (`OMES-WORKER-REVOKE-V1`) is signed once by the key being revoked (`key_signature`):
+
+```text
+OMES-WORKER-REVOKE-V1
+<worker_id>
+<tenant_id>
+<server_id>
+<key_id>
+<reason>
+<idempotency_key>
+<correlation_id>
+<nonce>
+<timestamp>
+```
+
+Neither request carries `X-OMES-*` headers: the signatures in the body are the authentication, which also lets
+a retry be verified after the Control Center already retired the old key. A signer rejects a line break in any
+component, a malformed nonce and a timestamp that is not `YYYY-MM-DDTHH:MM:SSZ`.
+
+A verifier must rebuild the exact string from the body it received and verify every signature against the key
+**it** has registered for that worker (never against `new_public_key` alone); reject a timestamp more than 300
+seconds from its clock and a nonce already seen; and apply the rotation atomically with the key registry update.
+Idempotency: `idempotency_key` is stable across every retry of one rotation (a new `nonce` and `timestamp` are
+used for each attempt). A retry whose `old_key_id` is the worker's previous key and whose `new_public_key` is its
+current key, with both signatures valid, is answered `already_rotated` (success); `rejected` means the rotation
+was NOT applied and carries a closed-vocabulary `reason_code`. The worker echo-checks `tenant_id`, `server_id`,
+`worker_id`, `old_key_id`, `new_key_id` and `idempotency_key` and switches only on `rotated` or `already_rotated`.
+A timeout, a 5xx, a 408/429, a schema-invalid or mismatching answer is `outcome_unknown` and keeps both keys.
+
+AWCMS pins `contracts/control-center/v1/` by SHA-256: it must re-vendor the four new files (editing its vendored
+copy is drift). **AWCMS re-vendor and server-side verification: Not implemented yet (tracked in #362).** The
+fixture values are synthetic byte patterns, not keys. The compatibility manifest now lists the four files in its
+digest and advertises the operations `rotate_key` and `revoke_key`.
+
 ## Areas
 
 | Area | Owner | Status |
