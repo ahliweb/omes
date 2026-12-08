@@ -1461,6 +1461,7 @@ omes job list [--state STATE] [--json]
 omes job cancel <job-id> --actor <id> [--json]
 omes job expire [--json]
 omes job reconcile [--job <job-id>] [--actor <id>] [--json]
+omes job envelopes <job-id> [--json]
 ```
 
 - `submit` validates `<file>` against
@@ -1514,12 +1515,30 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   systemd **user** timer (default every 15 minutes, `OMES_JOB_RECONCILE_INTERVAL_MIN`) that only runs
   `omes job reconcile`; `omes uninstall --module job-reconcile-timer` removes it. See
   [docs/jobs.md](jobs.md) §7.3.
+- `envelopes` (#356) is a read-only emitter: it prints the schema-valid
+  `contracts/observability/v1` correlation envelopes projected from one job
+  record's own history (`jobs.correlation.envelopes_for_job`). Evidence, not
+  authority (ADR-0032 rule 5): it carries identifiers and closed enums only,
+  never parameters, output, error text, prompts, tool arguments or
+  credentials, and it writes, persists and sends nothing, so repeated runs
+  print byte-identical output (a rebuildable projection; there is no envelope
+  store). Tenant/server scope is default-deny like `reconcile`. With `--json`
+  stdout is `{"job_id", "tenant_id", "correlation_id", "envelopes": [...],
+  "convergence": {"ok", "errors", "projection"}}` where `convergence` is the
+  result of the existing reducer; a refusal prints `{"error":
+  "unknown_job" | "tenant_not_configured" | "cross_tenant_rejected" |
+  "envelope_not_expressible", "reason": ...}` and exits 1 (an identifier the
+  envelope contract cannot express, such as a `correlation_id` shorter than 8
+  characters, is refused, never rewritten). Without `--json` it prints one
+  line per event: `<event_id>  <status>  <event_type>  <observed_at>`.
+  Example: `omes job envelopes job-20261208T021500Z-ab12 --json`.
+  OpenTelemetry export is deferred (docs/jobs.md §8.1).
 
 **Exit codes:** 0 (success; for `run`, only when the job reached
 `succeeded`/`rolled_back`; for `reconcile`, whenever reconciliation itself
 completed, even if it moved a job to `failed`), 1 (error — schema validation
 failure, cross-tenant rejection or `tenant_not_configured` (unset or empty
-`OMES_JOBS_TENANT_ID`; applies to `submit` and to both forms of `reconcile`),
+`OMES_JOBS_TENANT_ID`; applies to `submit`, both forms of `reconcile` and `envelopes`),
 unknown job for `reconcile --job`, missing approval, invalid state transition, exhausted retries, job failed, or a
 `cancel` of a `running` job that did not end in a verified stop), 2 (usage
 error). For `cancel`, 0 means the job is `cancelled`.

@@ -1,0 +1,5 @@
+---
+issue: 356
+type: added
+---
+Added `omes job envelopes <job-id> [--json]`, a read-only emitter that prints the schema-valid correlation envelopes projected from a job record (evidence, not authority, ADR-0032). It writes and persists nothing (a rebuildable projection, no envelope store), keeps the default-deny tenant/server scope of `reconcile`, refuses identifiers the envelope contract cannot express instead of rewriting them, and carries identifiers and closed enums only. Tests prove prompt, transcript, tool-argument, header and credential data in a job record never reaches an envelope, that one `correlation_id` survives submit, worker poll, result and emitted envelope with a fake provider, that cross-tenant substitution is rejected, and that duplicate and out-of-order delivery of the real emitter output converges through the existing reducer. OpenTelemetry export stays deferred by decision (no collector, no new dependency). Not implemented yet (tracked in #356): the AWCMS re-vendor and Hermes delegation/ACP propagation where upstream exposes no IDs.
