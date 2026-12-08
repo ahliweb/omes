@@ -165,7 +165,7 @@ cmd_agent() {
   fi
 
   if [[ "$#" -eq 0 ]]; then
-    printf '[omes] usage: omes agent <list|doctor|check|plan|apply|status|health|isolation-drift|restart|logs|rollback|remove> [name] [args...]\n' >&2
+    printf '[omes] usage: omes agent <list|doctor|check|plan|apply|status|health|isolation-drift|restart|logs|rollback|remove|cleanup> [name] [args...]\n' >&2
     printf '[omes]   see docs/agent-deployment.md\n' >&2
     return 2
   fi
@@ -216,6 +216,25 @@ cmd_agent() {
       _agent_py apply "${extra_args[@]}" "$@"
       return $?
       ;;
+    cleanup)
+      # `omes agent cleanup <check|apply> [flags]` (issue #276). The global
+      # flags must follow the sub-subcommand, and --dry-run/--yes only exist
+      # on `apply` (check is read-only), so they are injected after it.
+      local cleanup_sub="${1:-}"
+      if [[ "$#" -gt 0 ]]; then
+        shift
+      fi
+      if [[ "$cleanup_sub" == "apply" ]]; then
+        if omes_dry_run; then
+          extra_args+=(--dry-run)
+        fi
+        if omes_noninteractive; then
+          extra_args+=(--yes)
+        fi
+      fi
+      _agent_py cleanup "$cleanup_sub" "${extra_args[@]}" "$@"
+      return $?
+      ;;
     rollback | remove)
       if omes_noninteractive; then
         extra_args+=(--yes)
@@ -229,7 +248,7 @@ cmd_agent() {
       ;;
     *)
       printf '[omes] unknown "omes agent" subcommand: %s\n' "$subcommand" >&2
-      printf '[omes] usage: omes agent <list|doctor|check|plan|apply|status|health|isolation-drift|restart|logs|rollback|remove|orchestration> [name] [args...]\n' >&2
+      printf '[omes] usage: omes agent <list|doctor|check|plan|apply|status|health|isolation-drift|restart|logs|rollback|remove|cleanup|orchestration> [name] [args...]\n' >&2
       return 2
       ;;
   esac

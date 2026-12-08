@@ -23,6 +23,8 @@ into `environment:`.
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List
@@ -62,12 +64,44 @@ MAX_ALLOWLIST_ENTRIES = 64
 _HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _FORBIDDEN_HOST_SUFFIXES = (".local", ".localhost", ".internal")
 
+# OMES ownership markers (issue #276, orphan cleanup). Every container the
+# compose backend renders carries these labels so that cleanup can prove a
+# container is OMES-owned from the engine's own record instead of guessing
+# from a name. `LABEL_INSTANCE` ties the container to this OMES installation
+# (a digest of its state directory), so another installation sharing the same
+# Docker daemon is never mistaken for an orphan. The allowlist digest labels
+# carry the sha256 of the rendered proxy configuration so the read-only drift
+# check can compare the running sidecar with the current declaration. A label
+# is a creation-time record, not a live read-back of the file inside the
+# container. Labels hold identifiers and digests only, never a secret.
+LABEL_PREFIX = "com.ahliweb.omes."
+LABEL_MANAGED = LABEL_PREFIX + "managed"
+LABEL_INSTANCE = LABEL_PREFIX + "instance"
+LABEL_AGENT = LABEL_PREFIX + "agent"
+LABEL_PROJECT = LABEL_PREFIX + "project"
+LABEL_COMPONENT = LABEL_PREFIX + "component"
+LABEL_ALLOWLIST_SHA = LABEL_PREFIX + "egress-allowlist-sha256"
+LABEL_PROXY_CONFIG_SHA = LABEL_PREFIX + "egress-proxy-config-sha256"
+COMPONENT_AGENT = "agent"
+COMPONENT_SHARED_AGENT = "shared-agent"
+COMPONENT_EGRESS_PROXY = "egress-proxy"
+COMPONENTS = (COMPONENT_AGENT, COMPONENT_SHARED_AGENT, COMPONENT_EGRESS_PROXY)
+
 # Never accepted as a host-side bind mount target, under any path -
 # defence in depth even though the schema does not expose a "privileged"/
 # "pid"/"network_mode" field at all (additionalProperties: false already
 # blocks those keys outright).
 _FORBIDDEN_HOST_PATH_FRAGMENTS = ("docker.sock", "/var/run/docker.sock", "/run/docker.sock")
 _FORBIDDEN_NETWORK_VALUES = ("host", "none")
+
+
+def instance_id() -> str:
+    """Identifier of this OMES installation: the first 16 hex characters of
+    the sha256 of its absolute state directory. Stamped on every container
+    OMES renders (`LABEL_INSTANCE`); cleanup only ever considers containers
+    carrying this exact value."""
+    root = os.path.abspath(str(paths.state_dir()))
+    return hashlib.sha256(root.encode("utf-8")).hexdigest()[:16]
 
 
 def default_project(agent_name: str) -> str:
@@ -422,14 +456,36 @@ def build_plan(manifest: Dict[str, Any]) -> Dict[str, Any]:
 
     compose_file = compose_dir / "compose.yaml"
 
+    base_labels = {
+        LABEL_MANAGED: "true",
+        LABEL_INSTANCE: instance_id(),
+        LABEL_PROJECT: project,
+    }
+    # A shared container serves several agents, so it carries no single agent
+    # label (the rendered file must be identical for every agent in it).
+    agent_labels = dict(base_labels)
+    agent_labels[LABEL_COMPONENT] = COMPONENT_SHARED_AGENT if topology == "shared" else COMPONENT_AGENT
+    if topology != "shared":
+        agent_labels[LABEL_AGENT] = name
+
     allowlist_plan: Dict[str, Any] = {}
     if egress == "allowlist":
+        hostnames = sorted(compose_spec.get("egressAllowlist", []))
+        rendered_proxy = render_proxy_config(hostnames)
+        proxy_labels = dict(base_labels)
+        proxy_labels[LABEL_COMPONENT] = COMPONENT_EGRESS_PROXY
+        proxy_labels[LABEL_AGENT] = name
+        proxy_labels[LABEL_ALLOWLIST_SHA] = _sha256_text(rendered_proxy["allowlist.filter"])
+        proxy_labels[LABEL_PROXY_CONFIG_SHA] = _sha256_text(rendered_proxy["tinyproxy.conf"])
         allowlist_plan = {
-            "egressAllowlist": sorted(compose_spec.get("egressAllowlist", [])),
+            "egressAllowlist": hostnames,
             "egressProxyImage": compose_spec["egressProxyImage"],
             "egressProxyService": f"{service_name}-egress-proxy",
             "egressProxyContainerName": f"{container_name}-egress-proxy",
             "egressNetwork": f"{network}-egress",
+            "egressAllowlistSha256": proxy_labels[LABEL_ALLOWLIST_SHA],
+            "egressProxyConfigSha256": proxy_labels[LABEL_PROXY_CONFIG_SHA],
+            "egressProxyLabels": proxy_labels,
         }
 
     return {
@@ -464,6 +520,7 @@ def build_plan(manifest: Dict[str, Any]) -> Dict[str, Any]:
         "composeFile": str(compose_file),
         "serviceName": service_name,
         "containerName": container_name,
+        "labels": agent_labels,
         **allowlist_plan,
     }
 
@@ -490,6 +547,18 @@ def network_is_internal(plan: Dict[str, Any]) -> bool:
     Shared by the renderer and the drift check so both read the declared
     value from one place."""
     return plan.get("egress", DEFAULT_EGRESS) in ("none", "allowlist")
+
+
+def _sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _render_labels(labels: Dict[str, str]) -> List[str]:
+    """Deterministic compose `labels:` block (sorted `key=value` list)."""
+    lines = ["    labels:"]
+    for key in sorted(labels):
+        lines.append(f"      - {_yaml_str(key + '=' + labels[key])}")
+    return lines
 
 
 def render_proxy_config(hostnames: List[str]) -> Dict[str, str]:
@@ -543,6 +612,7 @@ def _render_proxy_service(plan: Dict[str, Any]) -> List[str]:
     lines = [f"  {plan['egressProxyService']}:"]
     lines.append(f"    image: {_yaml_str(plan['egressProxyImage'])}")
     lines.append(f"    container_name: {_yaml_str(plan['egressProxyContainerName'])}")
+    lines.extend(_render_labels(plan["egressProxyLabels"]))
     lines.append(f"    user: {_yaml_str(PROXY_USER)}")
     lines.append(
         "    command: [\"tinyproxy\", \"-d\", \"-c\", " + _yaml_str(PROXY_CONF_TARGET) + "]"
@@ -596,6 +666,7 @@ def render_compose_yaml(plan: Dict[str, Any]) -> str:
     lines: List[str] = ["services:", f"  {service}:"]
     lines.append(f"    image: {_yaml_str(plan['image'])}")
     lines.append(f"    container_name: {_yaml_str(plan['containerName'])}")
+    lines.extend(_render_labels(plan["labels"]))
     if plan.get("user"):
         lines.append(f"    user: {_yaml_str(plan['user'])}")
     lines.append(f"    read_only: {'true' if plan['readOnlyRootfs'] else 'false'}")

@@ -403,6 +403,26 @@
     {
       "authority": "omes",
       "execution_semantics": "deterministic",
+      "id": "omes.host.workload_cleanup_retention",
+      "implementation_status": "implemented",
+      "name": "OMES-Owned Agent Workload Orphan Cleanup and Workspace Retention (opt-in apply; OMES-labelled resources only)",
+      "omes_module": "agent",
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.host.workload_isolation_drift",
+      "implementation_status": "implemented",
+      "name": "OMES Compose Workload Isolation Drift Evidence (read-only; includes the egress allowlist proxy sidecar)",
+      "omes_module": "agent",
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
       "id": "omes.jobs.engine",
       "implementation_status": "implemented",
       "name": "OMES Subprocess Job Execution Engine",

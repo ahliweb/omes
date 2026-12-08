@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from . import cleanup as cleanup_mod
 from . import compose as compose_mod
 from . import compose_health
 from . import compose_preflight
@@ -913,10 +914,154 @@ def cmd_isolation_drift(args: argparse.Namespace) -> int:
     else:
         print(f"{args.name}: isolation {result['status']} (container {result['container']})")
         for finding in result["findings"]:
-            print(f"  [{finding['severity']}] {finding['field']}: declared={finding['declared']!r} observed={finding['observed']!r}")
+            code = f" ({finding['code']})" if finding.get("code") else ""
+            print(f"  [{finding['severity']}] {finding['field']}{code}: declared={finding['declared']!r} observed={finding['observed']!r}")
         if result.get("reason"):
             print(f"  reason: {result['reason']}")
     return EX_OK if result["status"] == isolation_drift.STATUS_OK else EX_VERIFY
+
+
+def _declared_for_cleanup(omes_root: Path) -> Dict[str, Any]:
+    """The set of containers and agents the CURRENT, valid manifests declare
+    (issue #276 cleanup). Fail closed: a manifest that cannot be read or
+    validated, or an unreadable manifest directory, is recorded under
+    `errors`, which makes the cleanup report `unknown`, so a container is never
+    called an orphan because its manifest happened to be broken."""
+    declared = cleanup_mod.empty_declared()
+    config_dir = paths.agents_config_dir()
+    try:
+        candidates = sorted(config_dir.glob("*.json")) if config_dir.is_dir() else []
+    except OSError as exc:
+        declared["errors"].append(f"agent manifest directory is not readable: {exc.strerror}")
+        return declared
+    for candidate in candidates:
+        try:
+            manifest = _load_manifest(candidate.stem, omes_root)
+            declared["agents"].add(manifest["metadata"]["name"])
+            if _backend(manifest) == "compose":
+                plan = compose_mod.build_plan(manifest)
+                declared["containers"].add(plan["containerName"])
+                if plan.get("egress") == "allowlist":
+                    declared["containers"].add(plan["egressProxyContainerName"])
+        except manifest_mod.ManifestError:
+            declared["errors"].append(f"manifest {candidate.stem!r} is invalid; the declared set is incomplete")
+        except (OSError, KeyError, ValueError):
+            declared["errors"].append(f"manifest {candidate.stem!r} could not be processed; the declared set is incomplete")
+    try:
+        declared["unmatchedStateAgents"] = set(state_mod.list_agents()) - declared["agents"]
+    except OSError as exc:
+        declared["errors"].append(f"agent state directory is not readable: {exc.strerror}")
+    return declared
+
+
+def _cleanup_args(args: argparse.Namespace):
+    """(retention_days, error). `--retention-days` defaults to the
+    conservative cleanup.DEFAULT_RETENTION_DAYS."""
+    days = args.retention_days if args.retention_days is not None else cleanup_mod.DEFAULT_RETENTION_DAYS
+    return days, cleanup_mod.validate_retention_days(days)
+
+
+def _print_cleanup_report(report: Dict[str, Any]) -> None:
+    policy = report["policy"]
+    print(f"agent cleanup: {report['status']} (retention {policy['retentionDays']} days, include-running={policy['includeRunning']})")
+    print(f"  containers: {report['containers']['status']} (inspected {report['containers']['inspected']}, declared {report['containers']['declared']})")
+    print(f"  workspaces: {report['workspaces']['status']} (scanned {report['workspaces']['scanned']}, within retention {report['workspaces']['retained']})")
+    for item in report["items"]:
+        target = item.get("name") or item.get("path")
+        print(f"  [{'remove' if item['removable'] else 'keep'}] {item['kind']} {target}: {item['code']} - {item['reason']}")
+    for item in report["notOwned"]:
+        target = item.get("name") or item.get("path") or item.get("id")
+        print(f"  [not OMES-owned, untouched] {item['kind']} {target}: {item['code']}")
+    for error in report["errors"]:
+        print(f"  error: {error}")
+
+
+def cmd_cleanup_check(args: argparse.Namespace) -> int:
+    """`omes agent cleanup check` (issue #276): read-only report of OMES-owned
+    orphan containers and expired temporary workspaces. Exit 0 only for
+    `ok`; `findings` and `unknown` both exit 7."""
+    days, problem = _cleanup_args(args)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return EX_USAGE
+    report = cleanup_mod.check(
+        _declared_for_cleanup(_omes_root()),
+        retention_days=days,
+        include_running=args.include_running,
+        docker_available=shutil.which("docker") is not None,
+        timeout=_doctor_timeout(),
+    )
+    if args.json:
+        _print(report, True)
+    else:
+        _print_cleanup_report(report)
+    return EX_OK if report["status"] == "ok" else EX_VERIFY
+
+
+def cmd_cleanup_apply(args: argparse.Namespace) -> int:
+    """`omes agent cleanup apply` (issue #276): explicit, opt-in removal of the
+    OMES-owned orphans and expired workspaces that `cleanup check` reports.
+    Preflight (fresh check, rootless daemon when a container is involved) ->
+    dry-run or confirmation -> per-target ownership re-proof, removal and
+    verification, with audit evidence."""
+    days, problem = _cleanup_args(args)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return EX_USAGE
+    correlation_id = args.correlation_id or cleanup_mod.new_correlation_id()
+    if not cleanup_mod.CORRELATION_ID_RE.match(correlation_id):
+        print("error: --correlation-id must match ^[A-Za-z0-9_.:-]{1,128}$", file=sys.stderr)
+        return EX_USAGE
+
+    declared = _declared_for_cleanup(_omes_root())
+    docker_available = shutil.which("docker") is not None
+    report = cleanup_mod.check(
+        declared, retention_days=days, include_running=args.include_running,
+        docker_available=docker_available, timeout=_doctor_timeout(),
+    )
+
+    def refuse(message: str) -> int:
+        if args.json:
+            _print({"operation": cleanup_mod.OPERATION_APPLY, "correlationId": correlation_id, "status": "refused", "reason": message,
+                    "check": report}, True)
+        else:
+            print(f"error: {message}", file=sys.stderr)
+        return EX_PREFLIGHT
+
+    if report["status"] == "unknown":
+        return refuse("cleanup check is unknown (ownership or the declared set could not be established); nothing was changed")
+    removable = [i for i in report["items"] if i.get("removable")]
+    if any(i["kind"] == "container" for i in removable):
+        preflight = compose_preflight.check()
+        if not preflight["ok"]:
+            return refuse("rootless docker preflight failed: " + "; ".join(preflight["errors"]))
+
+    if removable and not args.dry_run and not args.yes and os.environ.get("OMES_NONINTERACTIVE") != "1":
+        if sys.stdin.isatty():
+            answer = input(f"Remove {len(removable)} OMES-owned orphan/expired target(s)? Removal is not a secure erase. [y/N] ").strip().lower()
+            if answer not in ("y", "yes"):
+                print("aborted (not confirmed)", file=sys.stderr)
+                return EX_ERROR
+        else:
+            print("error: this is a mutating operation; pass --yes to confirm (or --dry-run to preview)", file=sys.stderr)
+            return EX_ERROR
+
+    result = cleanup_mod.apply(report, declared, dry_run=args.dry_run, correlation_id=correlation_id, timeout=30.0)
+    if args.json:
+        _print(result, True)
+    else:
+        print(f"agent cleanup apply: {result['status']} (correlation {result['correlationId']})")
+        for target in result["targets"]:
+            print(f"  target {target['kind']} {target.get('name') or target.get('path')}: {target['action']}")
+        for r in result["results"]:
+            print(f"  {r['kind']} {r.get('name') or r.get('path')}: {r['outcome']} (verified={r['verified']}, retry={r['retry']})")
+        if result.get("reason"):
+            print(f"  reason: {result['reason']}")
+    if result["status"] == "refused":
+        return EX_PREFLIGHT
+    if result["status"] in ("noop", "dry_run", "ok"):
+        return EX_OK
+    return EX_VERIFY if any(r["outcome"] == "verify_failed" for r in result["results"]) else EX_APPLY
 
 
 def cmd_health(args: argparse.Namespace) -> int:
@@ -1381,6 +1526,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_remove.add_argument("--json", action="store_true")
     p_remove.set_defaults(func=cmd_remove)
 
+    p_cleanup = sub.add_parser("cleanup", help="orphan container cleanup and workspace retention for OMES-owned agent workloads (issue #276)")
+    cleanup_sub = p_cleanup.add_subparsers(dest="cleanup_subcommand")
+    for cname, cfunc in (("check", cmd_cleanup_check), ("apply", cmd_cleanup_apply)):
+        pc = cleanup_sub.add_parser(cname)
+        pc.add_argument("--retention-days", type=int, default=None, metavar="N",
+                        help=f"retention window in days (default {cleanup_mod.DEFAULT_RETENTION_DAYS}, minimum {cleanup_mod.MIN_RETENTION_DAYS})")
+        pc.add_argument("--include-running", action="store_true", help="also stop and remove RUNNING orphans past the window (default: report only)")
+        pc.add_argument("--json", action="store_true")
+        if cname == "apply":
+            pc.add_argument("--dry-run", action="store_true")
+            pc.add_argument("--yes", action="store_true")
+            pc.add_argument("--correlation-id", default=None, metavar="ID")
+        pc.set_defaults(func=cfunc)
+
     p_migrate = sub.add_parser("migrate")
     p_migrate.add_argument("agent_name", metavar="name")
     p_migrate.add_argument("--dry-run", action="store_true")
@@ -1431,6 +1590,9 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if not getattr(args, "subcommand", None):
         parser.print_usage(sys.stderr)
+        return EX_USAGE
+    if args.subcommand == "cleanup" and not getattr(args, "cleanup_subcommand", None):
+        print("usage: omes agent cleanup <check|apply> [--retention-days N] [--include-running] [--json]", file=sys.stderr)
         return EX_USAGE
     if hasattr(args, "agent_name"):
         args.name = args.agent_name

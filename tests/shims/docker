@@ -41,6 +41,17 @@
 #   SHIM_DOCKER_NETWORK_INSPECT_OUTPUT  stdout for `docker network inspect ...` (default empty)
 #   SHIM_DOCKER_NETWORK_INSPECT_EXIT    exit code for `docker network inspect ...` (default 1)
 #
+# Orphan cleanup knobs (#276; `docker ps -a`, `docker stop`, `docker rm`):
+#   SHIM_DOCKER_PS_OUTPUT        stdout for `docker ps ...` (one full container id per line)
+#   SHIM_DOCKER_PS_EXIT          exit code for `docker ps ...` (default 1, so an
+#                                unconfigured test can never look like "no containers")
+#   SHIM_DOCKER_STOP_EXIT        exit code for `docker stop ...` (default 0)
+#   SHIM_DOCKER_RM_EXIT          exit code for `docker rm ...` (default 0)
+#   SHIM_DOCKER_REMOVED_FILE     when set, a successful `docker rm <id>` appends <id> to this
+#                                file and a later `docker inspect ... <id>` then fails with
+#                                "No such container", so post-removal verification can be
+#                                tested. Nothing real is ever stopped or removed.
+#
 # `logs` never actually streams/blocks here regardless of `--follow` being
 # passed (it always prints once and exits) - the shim only needs to prove
 # the CLI *asked* for `--no-color --tail <n>` (and `--follow`, when given),
@@ -86,7 +97,36 @@ case "${1:-}" in
     printf '%s\n' "${SHIM_DOCKER_SECURITY_OPTIONS:-[name=seccomp,profile=default name=rootless]}"
     exit 0
     ;;
+  ps)
+    if [[ "${SHIM_DOCKER_PS_EXIT:-1}" != "0" ]]; then
+      printf '%s\n' "Cannot connect to the Docker daemon" >&2
+      exit "${SHIM_DOCKER_PS_EXIT:-1}"
+    fi
+    if [[ -n "${SHIM_DOCKER_PS_OUTPUT:-}" ]]; then
+      printf '%s\n' "${SHIM_DOCKER_PS_OUTPUT}"
+    fi
+    exit 0
+    ;;
+  stop)
+    exit "${SHIM_DOCKER_STOP_EXIT:-0}"
+    ;;
+  rm)
+    if [[ "${SHIM_DOCKER_RM_EXIT:-0}" != "0" ]]; then
+      printf '%s\n' "Error response from daemon: cannot remove container" >&2
+      exit "${SHIM_DOCKER_RM_EXIT}"
+    fi
+    if [[ -n "${SHIM_DOCKER_REMOVED_FILE:-}" ]]; then
+      printf '%s\n' "${@: -1}" >>"$SHIM_DOCKER_REMOVED_FILE"
+    fi
+    printf '%s\n' "${@: -1}"
+    exit 0
+    ;;
   inspect)
+    if [[ -n "${SHIM_DOCKER_REMOVED_FILE:-}" && -f "$SHIM_DOCKER_REMOVED_FILE" ]] \
+      && grep -qxF -- "${@: -1}" "$SHIM_DOCKER_REMOVED_FILE"; then
+      printf '%s\n' "Error: No such container: ${*: -1}" >&2
+      exit 1
+    fi
     if [[ "${SHIM_DOCKER_INSPECT_EXIT:-1}" != "0" ]]; then
       printf '%s\n' "Error: No such container" >&2
       exit "${SHIM_DOCKER_INSPECT_EXIT:-1}"
