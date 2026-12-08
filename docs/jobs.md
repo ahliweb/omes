@@ -119,7 +119,7 @@ included conservatively: OMES cannot yet distinguish a benign
 configuration change from an "uninstall-like" one, so every `configure`
 job requires approval until that distinction exists.
 
-`OMES_JOBS_AUTO_APPROVE` (default `preflight,status,backup`) is an
+`OMES_JOBS_AUTO_APPROVE` (default `preflight,status,health_resources,backup`) is an
 explicit, documented allowlist of operation names `omes job run` may
 auto-approve directly from `queued`. An operation in the destructive set
 is **never** auto-approvable regardless of this variable's contents —
@@ -190,6 +190,7 @@ literal mapping, never built from request fields:
 |---|---|---|
 | `preflight` | `check --json` | none (read-only) |
 | `status` | `status --json` | none (read-only) |
+| `health_resources` | `health resources --json` | none (read-only; issue #404) |
 | `backup` | `backup --json --yes` | `status --json` |
 | `restore` | `restore --json --yes [--from <backup_id>]` | `status --json` |
 | `rollback` | `restore --json --yes --from <rollback_ref>` | `status --json` |

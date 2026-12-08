@@ -149,6 +149,7 @@ omes restore     Restore files from a backup session (offline-safe)
 omes uninstall   Roll back applied modules and their managed paths
 omes version     Print the OMES version
 omes help        Show usage
+omes health resources  Read-only host capacity snapshot (CPU, memory, disk/inodes, network counters, containers); typed `health_resources` job operation
 ```
 
 Full synopsis, flags, JSON schema, and worked examples per command:
