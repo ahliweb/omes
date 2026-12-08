@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -30,6 +32,25 @@ BUDGET = "agent.run_budget_seconds"
 SUBAGENTS = "agent.loop_caps.max_subagents"
 SEARCHES = "agent.loop_caps.max_web_searches"
 ALL_KEYS = (TURNS, BUDGET, SUBAGENTS, SEARCHES)
+
+_TMP = tempfile.TemporaryDirectory()
+_OLD_ENV = {k: os.environ.get(k) for k in ("OMES_CONFIG_DIR", "OMES_STATE_DIR")}
+
+
+def setUpModule():
+    # Never read the real operator config or state directory.
+    os.environ["OMES_CONFIG_DIR"] = os.path.join(_TMP.name, "config")
+    os.environ["OMES_STATE_DIR"] = os.path.join(_TMP.name, "state")
+
+
+def tearDownModule():
+    for k, v in _OLD_ENV.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    _TMP.cleanup()
+
 
 #: Sentinel for an explicit JSON null (None is a legitimate parsed value).
 NULL = object()
@@ -255,6 +276,143 @@ class TestHostLimits(unittest.TestCase):
         self.assertEqual(posture._parse_cpu_quota("10ms")["value"], 1.0)
         self.assertEqual(posture._parse_cpu_quota("garbage")["state"], "unknown")
         self.assertEqual(posture._parse_cpu_quota("0")["state"], "unknown")
+
+
+MANIFEST_V2 = {
+    "apiVersion": "omes.ahliweb.com/v2", "kind": "RuntimeDeployment",
+    "metadata": {"name": "researcher", "workspace": "w", "environment": "production"},
+    "runtime": {"kind": "hermes", "profileRef": "researcher"},
+    "placement": {"backend": "compose", "serviceScope": "user", "restartPolicy": "on-failure"},
+    "resources": {"memory": "2G", "cpu": "2.0", "pids": 256},
+    "compose": {"image": "example/hermes@sha256:" + "0" * 64, "user": "1000:1000", "capDrop": ["ALL"]},
+}
+
+
+class TestComposeLimits(unittest.TestCase):
+    def setUp(self):
+        self.cfg = os.path.join(_TMP.name, "config", "agents")
+        os.makedirs(self.cfg, exist_ok=True)
+        self.addCleanup(self.clean)
+        self.clean()
+
+    def clean(self):
+        for name in os.listdir(self.cfg):
+            os.unlink(os.path.join(self.cfg, name))
+        shutil.rmtree(os.path.join(_TMP.name, "state"), ignore_errors=True)
+
+    def write_manifest(self, manifest=MANIFEST_V2, render=True):
+        with open(os.path.join(self.cfg, "researcher.json"), "w") as fh:
+            json.dump(manifest, fh)
+        plan = posture._compose.build_plan(manifest)
+        if render:
+            os.makedirs(os.path.dirname(plan["composeFile"]), exist_ok=True)
+            with open(plan["composeFile"], "w") as fh:
+                fh.write(posture._compose.render_compose_yaml(plan))
+        return plan
+
+    def collect(self, inspect):
+        calls = []
+
+        def fake(argv, timeout=None, env=None):
+            calls.append(list(argv))
+            return inspect
+
+        with mock.patch.object(posture, "_run", side_effect=fake):
+            return posture.collect_compose_limits(timeout=3), calls
+
+    def test_no_compose_manifest_is_not_applicable_and_runs_no_docker(self):
+        result, calls = self.collect((0, "", ""))
+        self.assertEqual(result["state"], "not_applicable")
+        self.assertEqual(calls, [])
+        self.assertIn("budget.compose_limits_not_applicable", [f["id"] for f in posture._compose_findings(result)])
+
+    def test_declared_and_observed_bounded_match_with_authorities(self):
+        plan = self.write_manifest()
+        result, calls = self.collect((0, "2147483648 2000000000 256\n", ""))
+        agent = result["agents"][0]
+        self.assertEqual(agent["container"], plan["containerName"])
+        self.assertEqual(agent["declared"]["mem_limit"]["value"], 2147483648)
+        self.assertEqual(agent["declared"]["cpus"]["value"], 2.0)
+        self.assertEqual(agent["observed"]["pids_limit"]["value"], 256)
+        self.assertEqual(agent["agreement"], {"mem_limit": "match", "cpus": "match", "pids_limit": "match"})
+        for side in ("declared", "observed"):
+            for entry in agent[side].values():
+                self.assertEqual(entry["deciding_authority"], posture._COMPOSE_DECIDING)
+                self.assertEqual(entry["enforcing_authority"], posture._COMPOSE_ENFORCING)
+        self.assertEqual(calls, [["docker", "inspect", "--type", "container", "--format",
+                                  posture._INSPECT_FORMAT, plan["containerName"]]])
+
+    def test_inspect_zero_minus_one_and_nil_are_unlimited_not_bounded(self):
+        self.write_manifest()
+        for out in ("0 0 0", "0 0 -1", "0 0 <nil>"):
+            result, _ = self.collect((0, out + "\n", ""))
+            for entry in result["agents"][0]["observed"].values():
+                self.assertEqual(entry["state"], "unlimited", out)
+                self.assertNotIn("value", entry)
+            self.assertEqual(result["agents"][0]["agreement"]["mem_limit"], "differs")
+
+    def test_drift_is_reported_as_info_finding(self):
+        self.write_manifest()
+        result, _ = self.collect((0, "1073741824 2000000000 256\n", ""))
+        self.assertEqual(result["agents"][0]["agreement"]["mem_limit"], "differs")
+        findings = posture._compose_findings(result)
+        self.assertIn("budget.compose_limit_drift", [f["id"] for f in findings])
+        self.assertTrue(all(f["severity"] == "info" for f in findings))
+
+    def test_unreadable_docker_or_missing_container_is_unknown_never_ok(self):
+        self.write_manifest()
+        for rc, reason in ((-1, "docker_not_found"), (-2, "docker_timeout"), (1, "container_not_inspectable")):
+            result, _ = self.collect((rc, "", "x"))
+            agent = result["agents"][0]
+            for entry in agent["observed"].values():
+                self.assertEqual((entry["state"], entry["reason"]), ("unknown", reason))
+            self.assertEqual(set(agent["agreement"].values()), {"unknown"})
+            self.assertEqual(agent["declared"]["mem_limit"]["state"], "bounded")
+
+    def test_missing_compose_file_makes_declared_unknown(self):
+        self.write_manifest(render=False)
+        result, _ = self.collect((0, "1 1000000000 1\n", ""))
+        for entry in result["agents"][0]["declared"].values():
+            self.assertEqual(entry["state"], "unknown")
+            self.assertEqual(entry["reason"], "compose_file_unreadable")
+
+    def test_garbage_inspect_output_is_unknown(self):
+        self.write_manifest()
+        for out in ("", "a b c", "1 2", "-5 0 0"):
+            result, _ = self.collect((0, out, ""))
+            states = {e["state"] for e in result["agents"][0]["observed"].values()}
+            self.assertIn("unknown", states, out)
+            self.assertNotIn("bounded", states, out)
+
+    def test_unreadable_manifest_is_unknown_not_not_applicable(self):
+        with open(os.path.join(self.cfg, "bad.json"), "w") as fh:
+            fh.write("{not json")
+        result, _ = self.collect((0, "", ""))
+        self.assertEqual(result["state"], "unknown")
+        self.assertEqual(result["reason"], "manifest_unreadable")
+
+    def test_compose_limits_never_change_status(self):
+        self.write_manifest()
+
+        def fake_run(argv, timeout=None, env=None):
+            return (0, "LoadState=not-found\n", "") if argv[0] == "systemctl" else (1, "", "")
+
+        with mock.patch.object(posture.hermes_config, "config_get_json",
+                               side_effect=lambda key, **kw: _read(key, 10)), \
+                mock.patch.object(posture, "_run", side_effect=fake_run):
+            result = posture.collect()
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["compose_limits"]["state"], "compose_services")
+        self.assertIn("budget.compose_limit_unknown", result["reason_codes"])
+        self.assertEqual(result["usage"]["tokens"], "unknown")
+
+    def test_declared_parser_ignores_other_services_and_bad_values(self):
+        text = ('services:\n  other:\n    mem_limit: "1g"\n  svc:\n    mem_limit: "lots"\n    cpus: "0"\n'
+                '    pids_limit: -1\nnetworks:\n  n:\n    driver: bridge\n')
+        out = posture._declared_from_text(text, "svc")
+        self.assertEqual({k: v["reason"] for k, v in out.items()}, {
+            "mem_limit": "unparseable_value", "cpus": "unparseable_value", "pids_limit": "unparseable_value"})
+        self.assertEqual(posture._declared_from_text("", "svc")["cpus"]["reason"], "property_absent")
 
 
 class TestUnknownIsNeverOk(unittest.TestCase):

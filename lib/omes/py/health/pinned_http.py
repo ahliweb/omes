@@ -20,8 +20,13 @@ Guarantees, each covered by tests/py/health/test_inference_endpoint.py:
 - Redirects are never followed (http.client never does); a 3xx is
   reported to the caller as such.
 - Request: a single GET with no body (or, for the opt-in active probe of
-  issue #354, a single POST of a fixed JSON body), no Authorization/Cookie header and
-  `Accept-Encoding: identity`. No credential is ever sent.
+  issue #354, a single POST of a fixed JSON body), no Cookie header and
+  `Accept-Encoding: identity`. No credential is sent unless the caller
+  passes a `credential_ref.Credential` (issue #354, explicit
+  `--credential-ref`); then exactly one `Authorization: Bearer` header is
+  sent, on that one vetted pinned connection only. There are no redirects
+  to carry it elsewhere, and the value is never stored, logged or placed in
+  any exception.
 - Total wall-clock deadline for connect + handshake + headers + body,
   enforced by a watchdog that shuts the socket down (a slow-drip server
   cannot extend it by sending one byte per interval), plus a hard
@@ -124,12 +129,15 @@ def request(
     max_bytes: int,
     ssl_context: Optional[ssl.SSLContext] = None,
     accept: str = "application/json",
+    credential=None,
 ) -> Response:
     """Performs one bounded request: the allowlisted GET, or (issue #354,
     opt-in active probe only) one POST of a fixed JSON `body`. `addresses`
     MUST already be vetted by endpoint_guard.resolve_and_vet; `path` MUST
-    already be an allowlisted probe path. The POST carries a Content-Type
-    but never any credential header; every other guarantee is shared."""
+    already be an allowlisted probe path. The POST carries a Content-Type.
+    `credential` (a credential_ref.Credential, issue #354) is the only way
+    an Authorization header can be sent; without it none is ever sent.
+    Every other guarantee is shared."""
     if method not in ("GET", "POST"):
         raise ValueError("method not allowed")
     if accept not in ("application/json", "text/event-stream"):
@@ -238,6 +246,8 @@ def request(
         }
         if body is not None:
             headers["Content-Type"] = "application/json"
+        if credential is not None:
+            headers["Authorization"] = credential.bearer_header()
         conn.request(method, path, body=body, headers=headers)
         sock.settimeout(remaining())
         resp = conn.getresponse()

@@ -1,0 +1,5 @@
+---
+issue: 359
+type: added
+---
+Adds read-only Rootless Compose limit reading to `omes health budget` (`compose_limits`: declared `mem_limit`, `cpus` and `pids_limit` from the OMES-rendered compose file and observed values from a read-only `docker inspect`, each `bounded`, `unlimited` or `unknown` with its deciding and enforcing authority, informational only), and the `contracts/budget/v1/` budget-policy and usage-record wire contracts (AWCMS decides, scope tenant, worker or agent run with independent parent and child quotas, `hard_deny` or `soft_warning`, fenced expiring concurrency lease, usage with source and confidence where missing usage stays `unknown`, never 0) with a pure validator and evaluator for OMES host-side admission (`lib/omes/py/observability/budget_policy.py`). OMES still meters no model usage and routes no model. Not implemented yet (tracked in #359): usage intake from a real source, a scoped emergency stop, AWCMS consumption and re-vendoring, and upstream awcms#1541 coordination.

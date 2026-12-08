@@ -81,7 +81,7 @@
   },
   "integrity": {
     "canonicalization": "json-sorted-keys-2space-lf",
-    "signature_status": "unsigned"
+    "signature_status": "checksummed_release_bundle"
   },
   "platform_support": {
     "arch": [

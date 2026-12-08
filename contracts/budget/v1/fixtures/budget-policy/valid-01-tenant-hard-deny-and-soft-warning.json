@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "policy_id": "budget-tenant-acme-0001",
+  "policy_version": "2026.12.1",
+  "tenant_id": "tenant-acme",
+  "deciding_authority": "awcms",
+  "scope": {
+    "kind": "tenant",
+    "id": "tenant-acme"
+  },
+  "quota_accounting": "independent",
+  "limits": [
+    {
+      "kind": "model_tokens",
+      "value": 2000000,
+      "unit": "token",
+      "window": "daily",
+      "enforcement": "hard_deny",
+      "enforcing_authority": "hermes",
+      "reason_code": "BUDGET_TOKENS_EXCEEDED"
+    },
+    {
+      "kind": "model_cost",
+      "value": 50000000,
+      "unit": "usd_micro",
+      "window": "monthly",
+      "enforcement": "soft_warning",
+      "enforcing_authority": "awcms",
+      "warn_at_percent": 80,
+      "reason_code": "BUDGET_COST_NEAR_LIMIT"
+    }
+  ],
+  "issued_at": "2026-12-08T00:00:00Z",
+  "expires_at": "2026-12-09T00:00:00Z"
+}

@@ -192,3 +192,44 @@ assert "active_probe_tool_call" not in d["layers"] and "active_probe_stream" not
 '
   [ "$status" -eq 0 ]
 }
+
+@test "inference-endpoint --credential-ref requires --active-probe and never echoes its value (issue #354)" {
+  run "$OMES_BIN" health inference-endpoint --json --credential-ref "file:${OMES_TEST_TMPDIR}/tok" --endpoint http://127.0.0.1:1 --model m
+  [ "$status" -eq 2 ]
+  run "$OMES_BIN" health inference-endpoint --json --active-probe --credential-ref tok-SECRETMARKER-xyz --endpoint http://127.0.0.1:1 --model m
+  [ "$status" -eq 2 ]
+  [[ "$output" != *SECRETMARKER* ]]
+}
+
+@test "inference-endpoint --credential-ref refuses a group-readable file before any request and never prints it (issue #354)" {
+  printf 'tok-SECRETMARKER-xyz\n' >"${OMES_TEST_TMPDIR}/tok"
+  chmod 644 "${OMES_TEST_TMPDIR}/tok"
+  omes_run_stdout_only "$OMES_BIN" health inference-endpoint --json --active-probe --credential-ref "file:${OMES_TEST_TMPDIR}/tok" --endpoint http://127.0.0.1:1 --model m
+  [ "$status" -eq 7 ]
+  [[ "$output" != *SECRETMARKER* ]]
+  [[ "$output" != *"${OMES_TEST_TMPDIR}"* ]]
+  OMES_TEST_JSON="$output" run python3 -c '
+import json
+import os
+d = json.loads(os.environ["OMES_TEST_JSON"])
+assert d["ready"] is False
+assert d["layers"]["credential"]["reason"] == "credential_mode_too_open"
+assert d["layers"]["network"]["status"] == "not_applicable"
+assert d["limits"]["credential"] == {"kind": "file", "status": "refused", "reason": "credential_mode_too_open"}
+assert d["limits"]["credentials_sent"] is False
+assert d["limits"]["prompt_sent"] is False
+'
+  [ "$status" -eq 0 ]
+}
+
+@test "inference-endpoint without --credential-ref has no credential fields (issue #354)" {
+  omes_run_stdout_only "$OMES_BIN" health inference-endpoint --json
+  OMES_TEST_JSON="$output" run python3 -c '
+import json
+import os
+d = json.loads(os.environ["OMES_TEST_JSON"])
+assert "credential" not in d["layers"] and "credential" not in d["limits"]
+assert d["limits"]["credentials_sent"] is False
+'
+  [ "$status" -eq 0 ]
+}

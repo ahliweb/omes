@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/budget/v1/budget-policy.schema.json",
+  "title": "budget-policy",
+  "description": "Machine-readable BUDGET POLICY that AWCMS (the deciding authority) hands to OMES for one scope (issue #359, ADR-0032 rule 8, epic #269). It DECLARES limits; it does not meter anything. Hermes owns model and tool routing and the enforcement of turn, time, loop and delegation limits; infrastructure owns cgroup limits; AWCMS owns the decision and the settle/reconcile of spend. OMES only reads this document, reports it, and applies the limits whose `enforcing_authority` is `omes` to its own host-side admission (lib/omes/py/observability/budget_policy.py). Every limit names its `enforcement` (`hard_deny` or `soft_warning`) and its `enforcing_authority`. Parent and child scopes are accounted independently (`quota_accounting: independent`): a child quota is neither carved out of nor merged into the parent quota, and each scope is decided by its own policy. Concurrency is bounded by a fenced, expiring `lease`; an expired lease is never honoured. The document carries identifiers, enums and integers only: no command, argv, shell, prompt, free-text reason or credential field exists (additionalProperties is false everywhere). Timestamps are UTC (`Z`) RFC 3339 strings because `format` is not in the supported validator subset; calendar validity, kind/unit consistency and the lease rules the subset cannot express are enforced in code. Usage is reported by a separate contract (budget-usage-record) in which missing usage stays `unknown`, never 0.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "policy_id",
+    "policy_version",
+    "tenant_id",
+    "deciding_authority",
+    "scope",
+    "quota_accounting",
+    "limits",
+    "issued_at",
+    "expires_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Contract version. Only major version 1 exists; a consumer MUST fail closed on any other major version.",
+      "enum": ["1.0.0"]
+    },
+    "policy_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "policy_version": {
+      "type": "string",
+      "description": "Opaque version label of the policy at the deciding authority; evidence only.",
+      "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "deciding_authority": {
+      "type": "string",
+      "description": "Who decided the budget. Always AWCMS: OMES, Hermes and infrastructure enforce, they do not decide.",
+      "enum": ["awcms"]
+    },
+    "scope": {
+      "type": "object",
+      "description": "What the policy applies to: a tenant, a verified worker, or one agent run. `parent` names the enclosing scope of a child scope; it is an identifier, not a quota to subtract from.",
+      "required": ["kind", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["tenant", "worker", "agent_run"]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "parent": {
+          "type": "object",
+          "required": ["kind", "id"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": ["tenant", "worker"]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+            }
+          }
+        }
+      }
+    },
+    "quota_accounting": {
+      "type": "string",
+      "description": "Parent and child quotas are independent: each scope is evaluated against its own policy and its own usage.",
+      "enum": ["independent"]
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["kind", "value", "unit", "window", "enforcement", "enforcing_authority"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "model_tokens",
+              "model_cost",
+              "turns",
+              "run_seconds",
+              "tool_calls",
+              "concurrency",
+              "memory_bytes",
+              "cpu_millicores",
+              "pids"
+            ]
+          },
+          "value": {
+            "type": "integer",
+            "description": "Positive ceiling. Never 0: an absent limit is expressed by not listing the kind.",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "unit": {
+            "type": "string",
+            "enum": ["token", "usd_micro", "count", "second", "byte", "millicore", "task"]
+          },
+          "window": {
+            "type": "string",
+            "enum": ["per_run", "hourly", "daily", "monthly", "instantaneous"]
+          },
+          "enforcement": {
+            "type": "string",
+            "description": "hard_deny: crossing the limit is a refusal at the enforcing authority. soft_warning: crossing it is a warning and never a refusal.",
+            "enum": ["hard_deny", "soft_warning"]
+          },
+          "enforcing_authority": {
+            "type": "string",
+            "description": "Who applies the limit. OMES never meters model calls and applies only host-side admission limits.",
+            "enum": ["awcms", "hermes", "omes", "infrastructure", "provider"]
+          },
+          "warn_at_percent": {
+            "type": "integer",
+            "description": "Optional early-warning threshold as a percentage of `value`; a warning only, whatever `enforcement` is.",
+            "minimum": 1,
+            "maximum": 99
+          },
+          "reason_code": {
+            "type": "string",
+            "description": "Machine-readable code reported when the limit is crossed.",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          }
+        }
+      }
+    },
+    "lease": {
+      "type": "object",
+      "description": "Concurrency lease with a fencing epoch and an expiry. Required (by the evaluator) when a `concurrency` limit is present. A lease past `expires_at` is rejected, never extended or inferred.",
+      "required": ["lease_id", "holder_id", "fencing_epoch", "issued_at", "expires_at", "max_concurrency"],
+      "additionalProperties": false,
+      "properties": {
+        "lease_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+        },
+        "holder_id": {
+          "type": "string",
+          "description": "Verified worker or run that holds the lease.",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "fencing_epoch": {
+          "type": "integer",
+          "description": "Monotonic epoch; a holder with a lower epoch than the deciding authority's latest is fenced out.",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "issued_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        },
+        "expires_at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        },
+        "max_concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024
+        }
+      }
+    },
+    "issued_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "expires_at": {
+      "type": "string",
+      "description": "After this instant the policy is not a basis for any decision (`unavailable`, never allow).",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    }
+  }
+}

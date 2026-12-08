@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0.0",
+  "policy_id": "budget-worker-eu-01-0001",
+  "policy_version": "2026.12.1",
+  "tenant_id": "tenant-acme",
+  "deciding_authority": "awcms",
+  "scope": {
+    "kind": "worker",
+    "id": "worker-eu-01",
+    "parent": {
+      "kind": "tenant",
+      "id": "tenant-acme"
+    }
+  },
+  "quota_accounting": "independent",
+  "limits": [
+    {
+      "kind": "memory_bytes",
+      "value": 2147483648,
+      "unit": "byte",
+      "window": "instantaneous",
+      "enforcement": "hard_deny",
+      "enforcing_authority": "infrastructure"
+    },
+    {
+      "kind": "pids",
+      "value": 256,
+      "unit": "task",
+      "window": "instantaneous",
+      "enforcement": "soft_warning",
+      "enforcing_authority": "infrastructure",
+      "warn_at_percent": 90
+    }
+  ],
+  "issued_at": "2026-12-08T00:00:00Z",
+  "expires_at": "2026-12-09T00:00:00Z"
+}
