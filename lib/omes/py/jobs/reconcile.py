@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import audit, correlation, identity, runner, store
+from . import audit, cancel, correlation, identity, runner, store
 
 DEFAULT_LEGACY_ORPHAN_SECONDS = 3600
 
@@ -47,6 +47,7 @@ REASON_INDETERMINATE = "indeterminate"
 REASON_LEGACY_RECENT = "legacy_record_recent"
 REASON_NOT_RUNNING = "not_running"
 REASON_NO_LONGER_RUNNING = "no_longer_running"
+REASON_CANCELLATION_IN_PROGRESS = "cancellation_in_progress"
 
 NOTE_RECONCILED = "reconciled after orphaned run"
 
@@ -213,6 +214,11 @@ def reconcile_job(record: dict[str, Any], root: Path | None = None, actor: str =
         if fresh is None:
             return {"job_id": job_id, "outcome": "unchanged", "state": _current_state(job_id, root, record), "reason": REASON_NO_LONGER_RUNNING}
         record = fresh
+        # A recent `omes job cancel` (issue #395) is still verifying this
+        # record's stop; leave it to that call so the two cannot race. A stale
+        # intent (the cancelling process died) stops counting after its window.
+        if cancel.cancellation_in_progress(record):
+            return {"job_id": job_id, "outcome": "unchanged", "state": record["state"], "reason": REASON_CANCELLATION_IN_PROGRESS}
 
     verdict = assess(record)
     if not verdict["orphaned"]:

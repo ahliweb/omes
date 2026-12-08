@@ -1,0 +1,5 @@
+---
+issue: 376
+type: docs
+---
+Adds the Proposed ADR-0037 for the opt-in Linux security intelligence capability (`docs/adr/0037-security-intelligence-zero-database-access-boundary.md`): the technically enforceable zero-database-access invariant, two distinct authority boundaries (OMES host jobs versus Hermes-native tools), default-deny schema, tool and cloud boundaries, a privacy gateway that is a sanitiser in front of the existing egress evaluator, testable requirements, a conflict check against ADR-0017, ADR-0029, ADR-0032 and #247, and standards alignment that is not certification. Reflects it in `docs/architecture.md` §20, `docs/security.md` §8.12, `docs/threat-model.md` §5.z3 (abuse cases `SI-01` to `SI-14`, trust boundaries `TB19` to `TB24`, risk register) and `docs/scope.md` §3.3, and registers eleven `staged`, `optional_external` or `logical_boundary` capabilities with the regenerated capabilities-view fixture. Every capability is Not implemented yet (tracked in #377 to #385); cross-host use stays blocked on #362. It changes no behaviour.

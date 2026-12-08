@@ -1051,11 +1051,18 @@ class TestCli(unittest.TestCase):
         self.assertTrue(result["ready"])
 
     def test_module_never_reads_hermes_state_or_credentials(self):
-        for name in ("endpoint_guard.py", "pinned_http.py", "inference_endpoint.py"):
+        quoted_authorization = 0
+        for name in ("endpoint_guard.py", "pinned_http.py", "inference_endpoint.py", "credential_ref.py"):
             with open(os.path.join(HEALTH_DIR, name), encoding="utf-8") as fh:
                 src = fh.read()
-            for needle in ("messages.db", "sqlite3", "HERMES_HOME", ".hermes", "Authorization", "subprocess", "urllib.request"):
-                self.assertNotIn(needle, src.replace("no Authorization/Cookie header", ""), f"{name}: {needle}")
+            for needle in ("messages.db", "sqlite3", "HERMES_HOME", ".hermes", "subprocess", "urllib.request"):
+                self.assertNotIn(needle, src, f"{name}: {needle}")
+            # Issue #354: an Authorization header exists in exactly one place,
+            # pinned_http.py, and only from an explicit Credential object.
+            quoted_authorization += src.count('"Authorization"') + src.count("'Authorization'")
+            if name != "pinned_http.py":
+                self.assertNotIn("headers[", src, f"{name}: header construction belongs in pinned_http.py")
+        self.assertEqual(quoted_authorization, 1)
 
 
 # ---------------------------------------------------------------------------

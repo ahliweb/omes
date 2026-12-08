@@ -26,8 +26,15 @@ and recomputes the contract digest. It writes nothing and does no network I/O.
 exits 0 only when the manifest is compatible; every failure is fail-closed.
 
 Stdlib only (ADR-0012). No wall-clock value is embedded: output is
-byte-identical for identical inputs. Signing and publishing the manifest as a
-release asset: Not implemented yet (tracked in #352).
+byte-identical for identical inputs.
+
+Integrity (owner decision on #352): there is no signing key. A `stable` manifest
+is produced with `integrity.signature_status: checksummed_release_bundle`; it
+is only meaningful as a file of the release evidence bundle written by
+scripts/generate-release-bundle.py (listed in SHA256SUMS, checked by
+scripts/verify-release-bundle.py). An `unreleased` manifest (main, branches) is
+always `unsigned` and every consumer refuses it. Installer URI/sha256 and
+`verified_builds`: Not implemented yet (tracked in #352).
 """
 from __future__ import annotations
 
@@ -57,6 +64,9 @@ WORKER_PROTOCOL_VERSION = "1.0.0"
 # heartbeat requests through jobs/worker_signing.py. Control Center verification is
 # Not implemented yet (tracked in #362). A unit test pins this value.
 REQUEST_SIGNING = "ed25519-v1"
+SIGNATURE_STATUS_UNRELEASED = "unsigned"
+SIGNATURE_STATUS_RELEASE = "checksummed_release_bundle"
+
 # Worker protocol operations the shipped worker can perform. `rotate_key` and `revoke_key` are the
 # key-lifecycle requests of issue #362 (jobs/worker_keys.py); a unit test pins this list to the worker.
 WORKER_OPERATIONS = ("enroll", "poll", "result", "heartbeat", "rotate_key", "revoke_key")
@@ -174,7 +184,11 @@ def build_manifest(
             "worker_capabilities": list(worker_mod.SUPPORTED_CAPABILITIES),
             "hermes_baseline": hermes_baseline(repo_root),
         },
-        "integrity": {"canonicalization": "json-sorted-keys-2space-lf", "signature_status": "unsigned"},
+        "integrity": {
+            "canonicalization": "json-sorted-keys-2space-lf",
+            # Release mode only: the bundle generator lists the file in SHA256SUMS.
+            "signature_status": SIGNATURE_STATUS_RELEASE if channel == "stable" else SIGNATURE_STATUS_UNRELEASED,
+        },
         "consumer_policy": {
             "accepted_channels": ["stable"],
             "fail_closed_when_unverifiable": True,
@@ -222,6 +236,9 @@ def evaluate_compatibility(manifest: Any, consumer: dict[str, Any] | None = None
 
     if manifest["channel"] != "stable":
         reasons.append("unsupported_channel")
+        if manifest["integrity"]["signature_status"] == SIGNATURE_STATUS_RELEASE:
+            # An unreleased build must never present release-bundle integrity.
+            reasons.append("integrity_channel_mismatch")
     else:
         if not all(manifest.get(k) for k in ("release_tag", "release_time", "commit_sha")):
             reasons.append("stable_release_identity_missing")

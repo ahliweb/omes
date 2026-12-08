@@ -77,6 +77,28 @@ class TestProducer(unittest.TestCase):
         self.assertEqual(m["awcms_omes_control"]["verified_builds"], [])
         self.assertEqual(m["integrity"]["signature_status"], "unsigned")
 
+    def test_release_mode_is_checksummed_and_main_mode_is_unsigned(self):
+        version = (REPO_ROOT / "VERSION").read_text().strip()
+        main = gen.build_manifest()
+        self.assertEqual((main["channel"], main["integrity"]["signature_status"]), ("unreleased", "unsigned"))
+        rel = gen.build_manifest(channel="stable", tag=f"v{version}", release_time="2026-09-28T00:23:38Z", commit="a" * 40)
+        self.assertEqual(gen.validate_manifest(rel), [])
+        self.assertEqual((rel["channel"], rel["integrity"]["signature_status"]), ("stable", "checksummed_release_bundle"))
+        # Only the integrity status, identity and channel differ between modes.
+        for key in ("release_tag", "release_time", "commit_sha"):
+            rel.pop(key)
+        rel["channel"] = "unreleased"
+        rel["integrity"]["signature_status"] = "unsigned"
+        self.assertEqual(rel, main)
+        self.assertEqual(gen.evaluate_compatibility(gen.build_manifest(channel="stable", tag=f"v{version}", release_time="2026-09-28T00:23:38Z", commit="a" * 40))["compatible"], True)
+
+    def test_unreleased_cannot_claim_release_integrity(self):
+        m = gen.build_manifest()
+        m["integrity"]["signature_status"] = "checksummed_release_bundle"
+        verdict = gen.evaluate_compatibility(m)
+        self.assertFalse(verdict["compatible"])
+        self.assertEqual(verdict["reason_codes"], ["unsupported_channel", "integrity_channel_mismatch"])
+
     def test_contract_digest_recomputes_from_files(self):
         m = gen.build_manifest()
         files = m["control_contract"]["files"]

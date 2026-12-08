@@ -381,8 +381,8 @@ document changes that.
 `omes health inference-endpoint` ([docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks),
 [docs/ai-inference-serving-architecture.md §3](ai-inference-serving-architecture.md)) is a read-only preflight
 observation of an operator-configured, non-secret endpoint reference. It is not an inference gateway, does not
-select or route a provider (Hermes remains authoritative, ADR-0017/ADR-0029), reads no credential and no Hermes
-private store. By default it sends no prompt; an explicit, opt-in `--active-probe` flag (issue
+select or route a provider (Hermes remains authoritative, ADR-0017/ADR-0029), reads no credential unless the operator
+explicitly passes `--credential-ref` (issue #354, row below) and reads no Hermes private store. By default it sends no prompt; an explicit, opt-in `--active-probe` flag (issue
 [#354](https://github.com/ahliweb/omes/issues/354)) adds one fixed synthetic chat request, bounded by the controls
 below and the active-probe rows. The controls below are all implemented and tested in `tests/py/health/test_inference_endpoint.py`; threats are AI-09 to AI-14 in
 [docs/threat-model.md §5.x](threat-model.md#5x-ai-model-and-data-egress-threat-delta-issue-213).
@@ -397,13 +397,14 @@ below and the active-probe rows. The controls below are all implemented and test
 | Bounded: one allowlisted `GET /v1/models` (no body, no `Authorization`/`Cookie`, `Accept-Encoding: identity`, proxy variables ignored), 1 MiB response cap enforced while reading, total deadline (default 10 s, max 30 s) enforced by a socket watchdog, so a slow-drip server cannot extend it | `pinned_http.py`, `inference_endpoint.py` |
 | Fail closed: `ready` requires every required layer `pass`; timeout, 401/403 (`auth_required`), 404, 3xx, malformed/oversized/unexpected responses, TLS failure, missing model, clock skew over 300 s and absent evidence are never ready | `inference_endpoint.py` `_overall()`; `model.py` `aggregate()` treats `unknown` as blocking |
 | Evidence freshness: `checked_at` and `freshness.expires_at`; `revalidate()` downgrades stale, future-dated or unparseable evidence to `unknown` | `inference_endpoint.py` `revalidate()` |
-| Opt-in active probe (#354): enabled only by `--active-probe` (no environment variable); runs only after every other required layer passed, so a refused destination never receives a request; one fixed non-sensitive body (constant message, `max_tokens` 8, no stream, no tools) to the same vetted address, pinned connection, no-redirect, verified-TLS path; no credential or `Authorization` header; 64 KiB response cap; the prompt and completion are never logged, persisted or printed, only a bounded character count and an allowlisted finish reason; timeout, 401/403, malformed/oversized/empty response and missing model are never `pass`, and a requested probe must `pass` for `ready` | `inference_endpoint.py` `_run_active_probe()`/`_interpret_completion()`, `pinned_http.py` `request()` |
-| Opt-in tool-call and streaming probes (#354): `--probe-tool-call` / `--probe-stream` are valid only with `--active-probe` (usage error otherwise; no environment variable) and add the layers `active_probe_tool_call` / `active_probe_stream` only when requested; each runs only after the plain active probe passed, over the same vetted, pinned, no-redirect, verified-TLS, deadline- and 64 KiB-bounded path with no credential header; the tool fixture is one constant harmless tool that is never executed, and tool arguments, prompt and streamed text are never logged or printed (only counts and an allowlisted finish reason); a text-only reply, wrong or malformed tool call, non-SSE, malformed, empty or unterminated stream, over 256 events, timeout, 401/403 and oversized body are never `pass`, and a requested layer must `pass` for `ready` | `inference_endpoint.py` `_interpret_tool_call()`/`_interpret_stream()`/`_run_post()`, `pinned_http.py` `request()`, `tests/py/health/test_inference_endpoint.py` `TestToolCallProbe`/`TestStreamProbe` |
+| Opt-in active probe (#354): enabled only by `--active-probe` (no environment variable); runs only after every other required layer passed, so a refused destination never receives a request; one fixed non-sensitive body (constant message, `max_tokens` 8, no stream, no tools) to the same vetted address, pinned connection, no-redirect, verified-TLS path; no credential or `Authorization` header unless `--credential-ref` is also passed (next rows); 64 KiB response cap; the prompt and completion are never logged, persisted or printed, only a bounded character count and an allowlisted finish reason; timeout, 401/403, malformed/oversized/empty response and missing model are never `pass`, and a requested probe must `pass` for `ready` | `inference_endpoint.py` `_run_active_probe()`/`_interpret_completion()`, `pinned_http.py` `request()` |
+| Opt-in tool-call and streaming probes (#354): `--probe-tool-call` / `--probe-stream` are valid only with `--active-probe` (usage error otherwise; no environment variable) and add the layers `active_probe_tool_call` / `active_probe_stream` only when requested; each runs only after the plain active probe passed, over the same vetted, pinned, no-redirect, verified-TLS, deadline- and 64 KiB-bounded path with no credential header unless `--credential-ref` is passed; the tool fixture is one constant harmless tool that is never executed, and tool arguments, prompt and streamed text are never logged or printed (only counts and an allowlisted finish reason); a text-only reply, wrong or malformed tool call, non-SSE, malformed, empty or unterminated stream, over 256 events, timeout, 401/403 and oversized body are never `pass`, and a requested layer must `pass` for `ready` | `inference_endpoint.py` `_interpret_tool_call()`/`_interpret_stream()`/`_run_post()`, `pinned_http.py` `request()`, `tests/py/health/test_inference_endpoint.py` `TestToolCallProbe`/`TestStreamProbe` |
+| Credentialed endpoints (#354): `--credential-ref file:<abs path>\|systemd:<name>` (owner decision on #354) is valid only with `--active-probe` and is flag-only (no environment variable carries, names or enables a credential; only systemd's own `CREDENTIALS_DIRECTORY` is read, only for the `systemd:` form). The reference names an operator-owned regular file with no group/other/setuid/setgid/sticky bits (`0600`/`0400`, owner = effective uid) or a file under `$CREDENTIALS_DIRECTORY`; a symlink (`lstat` + `O_NOFOLLOW`), non-regular file, wrong mode or owner, empty, over-4 KiB or non-printable/whitespace token, an unset directory variable or a path-traversing name is refused with a stable `credential_*` code. The file is opened only after the destination policy passed and immediately before the first request; a refusal sends no request (no unauthenticated fallback). The token is sent only as one `Authorization: Bearer` header on the pinned, no-redirect, verified-TLS connection to the vetted address (never over plain `http` to a non-loopback address), is held in a self-redacting object, and is never logged, persisted, echoed in `--json`, error text or exception text; output carries only the reference kind and a used/refused status with a reason code | `credential_ref.py` `read_credential()`/`Credential`, `inference_endpoint.py` `probe()`, `pinned_http.py` `request()`; `tests/py/health/test_inference_credential_ref.py` |
 | Redacted, fixed-string remediation; no endpoint, header, body or exception text is interpolated into output | `inference_endpoint.py` `_REMEDIATION` |
 
 Residual limits (documented, not hidden): a `pass` proves a policy-compliant endpoint advertises the model id, not
 that the model can generate, call tools or is the intended weights (an active-probe, tool-call or streaming `pass` proves only its one fixed
-fixture, model-dependent, and is never evidence about other tools, prompts or long streams; credentialed endpoints are Not implemented yet (tracked in #354)); OMES does not verify the serving process
+fixture, model-dependent, and is never evidence about other tools, prompts or long streams; a credentialed `pass` additionally proves nothing about the token's scope, and OMES cannot prevent the operator from pointing a reference at the wrong file); OMES does not verify the serving process
 identity, its own authentication posture (an unauthenticated route on a private network is not detected), or model
 provenance beyond the existing `omes audit provenance` evidence; plain `http` to a non-loopback private address is
 permitted but flagged; an operator-trusted private CA is trusted for that endpoint only through the explicit CA file.
@@ -449,6 +450,65 @@ evidence is **Not implemented yet (tracked in #298, depends on #276)**.
 
 **Not implemented yet (tracked in #362):** Control Center verification of the enrollment proof and of request signatures, nonce replay rejection and clock-skew enforcement on the receiving side, Control Center verification of rotation and revocation requests (including its key registry update, `already_rotated` idempotency and response signing) and the AWCMS re-vendor of the four new contracts, and encrypting the key at rest (the file is protected by mode `0600` and the `0700` directory only; root on the host can read it). A tampered body, a changed path, a reused nonce and a stale timestamp are rejected only by the test fake verifier today, as are a tampered rotation request, a wrong old-key or new-key signature, a replayed rotation nonce and a stale rotation timestamp. Residual: an attacker who holds the current private key can rotate it to a key of their own until the Control Center verifies and the operator notices (`omes worker revoke-key` and the Control Center revocation are the response); root on the host can read the old key until it is unlinked, and `unlink` is not a secure erase.
 
+### 8.12 Linux security intelligence controls (proposed, epic #375)
+
+> **Status: proposed. Not implemented yet (tracked in #377-#385).** This section states the controls and data rules decided by [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision). None of the controls below exists in code today, and no host should be described as protected by them. Boundary and data flow: [docs/architecture.md §20](architecture.md#20-linux-security-intelligence-boundary-proposed-epic-375). Abuse cases and risks: [docs/threat-model.md §5.z3](threat-model.md#5z3-linux-security-intelligence-threat-delta-issue-376-adr-0037).
+
+**The invariant.** The collector, the sanitiser, the Hermes analyst profile and the retrieval service have no database client, credential, query path, volume, socket or network route to an operational database, and no direct read of database files, backups, application content, source code, `.env` or secrets, user files, uploads, HTTP bodies, authorization headers, cookies, session tokens or raw SQL. Database process state and port exposure are observed only from the operating system, with no connection and no credential. The invariant is enforced by identity, filesystem, address-family and socket isolation and verified against effective state, not by instructions. Not implemented yet (tracked in #380).
+
+**Allowed and denied operations (default deny).**
+
+| Allowed, opt-in, read-only | Denied |
+|---|---|
+| OS, kernel and package versions through fixed argv | Connecting to, querying, dumping or inspecting any database, including schema and query plans |
+| Systemd unit states, listening sockets and firewall state read from the OS | Reading database files or sockets, backups, volumes, application workspaces, source, `.env`, uploads |
+| Bounded authentication-failure counts from an approved structured source | Reading HTTP bodies, headers, cookies, query strings, session objects or raw log lines with payloads |
+| Container posture from an approved read-only API | A container-runtime socket with root-equivalent rights; arbitrary `journalctl`, shell, SSH or file traversal |
+| Allowlisted fields of operator-created access metadata (method, status, route template, duration bucket, counters) | Active scanning of third-party systems; automatic firewall or SSH changes without approval |
+| Summaries from an external sensor with provenance (optional) | A model-originated command, mutation or approval; a raw telemetry mirror; sending raw telemetry to a cloud model |
+
+**Privacy design.**
+
+1. Collect the minimum: enums, counters, route templates, duration buckets and pseudonymous identifiers. User-agent strings, referers, usernames and literal paths are not collected by default.
+2. One sanitising path validates, aggregates, pseudonymises and classifies before anything is stored, traced, shown or sent. An event that fails validation is rejected whole; only a bounded reject counter survives. No plaintext quarantine that an AI component can read.
+3. The sanitiser sits in front of the existing egress evaluator (`omes.privacy.egress_policy`) and reuses its 20 pinned `AI_EGRESS_*` reason codes. It is not a second policy engine and adds no reason code without an ADR.
+4. Audit holds bounded metadata, correlation IDs, timestamps, decisions, citations and approvals only: no raw prompts, chain-of-thought or telemetry secrets.
+5. Unknown or stale is never healthy; an unknown classification is treated as RESTRICTED for egress (ADR-0029).
+
+**Data classification.** The classes are the existing ones in [docs/ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md) (PUBLIC, INTERNAL, CONFIDENTIAL, RESTRICTED). `SECURITY_TELEMETRY` is a domain tag, not a new class.
+
+| Data | Class | Handling |
+|---|---|---|
+| OS and package versions, unit states, port numbers, firewall state, aggregate counters, route templates, duration buckets | INTERNAL | May be stored locally and projected; minimise before any cloud use |
+| **Source IP addresses, usernames and account names, and any identifier that can be linked to a person** (identifying network metadata, **personal data**) | CONFIDENTIAL | Local by default; pseudonymise or truncate before leaving the host; cloud use denied by default; shortest retention |
+| Pseudonymous source identifiers | CONFIDENTIAL until a documented privacy review decides otherwise (owner decision O-2) | A pseudonym that can be linked remains personal data; the key stays on the host |
+| Credentials, tokens, private keys, cookies, authorization headers, session identifiers | RESTRICTED | Never collected; presence in input rejects the event |
+| Database contents, SQL, backups, uploads, source code, `.env`, HTTP bodies, business or health records | Not collectable | Unreachable by design; no class applies because nothing may be read |
+| Findings, detector output, audit records | INTERNAL (CONFIDENTIAL if they carry a pseudonym) | Bounded metadata; evidence references instead of copies |
+| Reference corpus text | PUBLIC, untrusted | Provenance and licence recorded; never an instruction |
+| Model advisory text | INTERNAL, untrusted | Advisory only; stored only as bounded metadata and citations |
+| Unclassified or unknown | RESTRICTED for egress decisions | Rejected or held local until classified |
+
+Identifying network metadata is personal data under data-protection regimes such as Indonesian UU 27/2022. The operator is the data controller and decides lawful basis, purpose and notification duties with legal counsel; OMES does not make that determination and does not hard-code any regulatory deadline.
+
+**Retention.** Security telemetry is not persisted by default. Optional persistence is opt-in, stores sanitised metadata only, reuses the bounded-evidence pattern of `lib/omes/py/privacy/evidence_retention.py` (directory 0700, files 0600, symlink refusal, pruning that fails toward deletion), requires a finite maximum age with no unlimited setting, and keeps identifying network metadata for the shortest period. No raw log mirror, prompts, chain-of-thought or telemetry embeddings are stored. Local security evidence is excluded from every OMES backup class until the owner decides otherwise (O-3). Concrete ceilings are Not implemented yet (tracked in #377, owner decision O-4). AWCMS-side retention is AWCMS's.
+
+| Control | Status |
+|---|---|
+| Closed, versioned telemetry, finding and privacy-evidence schemas with valid and invalid fixtures | Not implemented yet (tracked in #377) |
+| Local fail-closed sanitiser, denied-access tests and zero-forbidden-bytes canary harness | Not implemented yet (tracked in #380) |
+| Opt-in read-only host collector in a dedicated non-root sandbox | Not implemented yet (tracked in #378) |
+| Metadata-only reverse-proxy and application-access adapters | Not implemented yet (tracked in #379) |
+| Deterministic detection rules and optional external sensor adapter | Not implemented yet (tracked in #381) |
+| Constrained Hermes analyst profile and cited retrieval integration | Not implemented yet (tracked in #382) |
+| Evidence-linked findings and typed, approval-gated remediation proposals | Not implemented yet (tracked in #383) |
+| AWCMS security projection and review queue | Not implemented yet (tracked in #384; implemented upstream in `ahliweb/awcms`, not here) |
+| Reproducible evaluation and privacy red-team | Not implemented yet (tracked in #385) |
+| Cross-host telemetry and remote remediation | Blocked: AWCMS verification of signed worker requests is Not implemented yet (tracked in #362); trace continuity tracked in #356 |
+| Authorization record with expiry and revocation | Not implemented yet (tracked in #378, #380) |
+
+Standards mapping (ISO/IEC 27001, 27002, 27005, 27701, 42001; NIST CSF 2.0, SP 800-53 Rev.5, SP 800-61 Rev.3, AI RMF; OWASP LLM and ASVS; MITRE ATT&CK; Indonesian UU 27/2022 and PP 71/2019) is in the ADR. It is **alignment only**: no certification, audit attestation or compliance is claimed, and no mapping means a clause is satisfied.
+
 ## 9. What OMES does NOT claim
 
 To keep security claims honest and bounded to what OMES actually controls:
@@ -469,6 +529,11 @@ To keep security claims honest and bounded to what OMES actually controls:
   `omes health budget` reports the configured Hermes run limits and always reports usage as `unknown`,
   never zero; the governance model (AWCMS policy, Hermes and infrastructure enforcement) is in
   [`docs/multi-agent-control-patterns.md` §4.1](./multi-agent-control-patterns.md#41-budget-and-resource-governance-model-issue-275).
+- OMES does **not** claim to detect, confirm or investigate intrusions. The proposed security
+  intelligence capability ([ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md)) is
+  not implemented, is opt-in when it lands, and would report indications from metadata only. It is not a
+  staffed monitoring or incident-response service, not a SIEM, and it cannot confirm exploitation or data
+  theft without access to content that it is designed never to read.
 - OMES does **not** guarantee protection against a determined operator overriding a documented
   default (e.g., manually adding a user to the `docker` group, disabling the firewall). OMES's
   responsibility ends at making the safe path the default and any deviation explicit, logged,

@@ -307,6 +307,8 @@ The OMES-side control job runner used by a future Control Center (issue
 | `OMES_JOBS_AUTO_APPROVE` | `preflight,status,backup` | Operator | Comma-separated allowlist of operation names that `omes job run` may auto-approve from `queued` without an explicit `omes job approve`. A destructive operation (`restore`, `rollback`, `stop`, `configure`) is never auto-approvable regardless of this list. |
 | `OMES_JOBS_TTL_SECONDS` | `3600` | Operator | Age (from `created_at`) after which `omes job expire` moves a `queued`/`approved` job to `expired`. |
 | `OMES_JOBS_ORPHAN_LEGACY_SECONDS` | `3600` | Operator | Minimum age (from `updated_at`) before `omes job reconcile` treats a `running` job that has no recorded runner identity (written before #271) as an orphan candidate. Jobs with runner identity are judged by boot id and pid, not by age. |
+| `OMES_JOBS_CANCEL_WAIT_SECONDS` | `30` | Operator | Bounded wait (0 < value <= 300) for the recorded executor to exit after `omes job cancel` sent it SIGTERM (issue #395). If it is not proven gone by then the job stays `running` and the result is `failed`/`outcome_unknown`; a timeout is never success. A cancellation younger than this plus 60 s is left alone by `omes job reconcile`. |
+| `OMES_JOB_RECONCILE_INTERVAL_MIN` | `15` | Operator | Only read by the opt-in `modules/job-reconcile-timer` when you install it (integer 5-1440, minutes between `omes job reconcile` runs); the module also requires `OMES_JOBS_TENANT_ID` and writes it to `~/.config/omes/job-reconcile.env`. Off by default; see `docs/jobs.md` §7.3. |
 | `OMES_JOBS_TIMEOUT_SECONDS` | `120` | Operator | Per-command timeout for both the operation's execution and its read-back verification. A timeout is never reported as success. |
 | `OMES_JOBS_TEST_MODE` | unset | Test-only | Must be `1` for `OMES_JOBS_TEST_ARGV_OVERRIDE` to have any effect; a stray override env var alone never redirects real execution. |
 | `OMES_JOBS_TEST_ARGV_OVERRIDE` | unset | Test-only | A JSON array replacing the argv `omes job run` would otherwise execute, used by `tests/py/jobs/test_runner.py` to exercise the timeout path deterministically. Never set in a production deployment. |
@@ -317,7 +319,7 @@ Read-only evidence for an already-configured local/private OpenAI-compatible inf
 [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks) and
 [docs/ai-inference-serving-architecture.md §3](ai-inference-serving-architecture.md). None of these variables holds a
 secret: the endpoint is a non-secret reference (a URL carrying credentials is rejected and redacted, never used), OMES
-reads no token or API key for this command, and nothing is read from Hermes configuration or private stores.
+reads no token or API key from the environment for this command (a credentialed endpoint is reached only through the explicit `--credential-ref` flag, below), and nothing is read from Hermes configuration or private stores.
 
 | Variable | Flag equivalent | Default | Kind | Meaning |
 |---|---|---|---|---|
@@ -328,6 +330,7 @@ reads no token or API key for this command, and nothing is read from Hermes conf
 | `OMES_HEALTH_TIMEOUT` | — | `10` (seconds) | Operator | Shared with `omes health agent\|gateway\|ollama`. For this command it is the total deadline for DNS, connect, TLS and the single request (clamped to 0.1 to 30 seconds). With `--active-probe` (issue #354) the deadline applies separately to the GET and to the one synthetic POST. |
 | — | `--active-probe` | off | Operator | Opt-in only through this flag; there is deliberately no environment variable, so a stray variable can never cause a prompt to be sent. Sends one fixed, non-sensitive chat request after every other required layer passed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
 | — | `--probe-tool-call`, `--probe-stream` | off | Operator | Opt-in flags, valid only together with `--active-probe` (usage error otherwise); no environment variable. Each adds one more fixed synthetic request (a fixed harmless tool-call fixture, a fixed `stream: true` fixture) and its own layer, after the plain probe passed; see docs/cli.md §4.13. |
+| — | `--credential-ref file:<abs path>\|systemd:<name>` | off | Operator | Issue #354. Names a `secret_reference` (never the secret): an operator-owned `0600`/`0400` regular file, or a file under `$CREDENTIALS_DIRECTORY` (systemd `LoadCredential=`). Valid only together with `--active-probe` (usage error otherwise). There is deliberately no environment variable that supplies, names or enables a credential; the only variable consulted is systemd's own `CREDENTIALS_DIRECTORY`, and only for the `systemd:` form. The token is read at probe time, sent only as `Authorization: Bearer` to the vetted destination, and never logged or printed; see [docs/cli.md §4.13](cli.md#413-omes-health-layered-healthreadiness-checks). |
 
 ## 25. Reserved but not read by any code path yet
 
