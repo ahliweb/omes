@@ -746,9 +746,38 @@ What OMES reads and reports, through the shared reader of §17.1 (`hermes config
   deciding authority (the operator, or the OMES hardening drop-in when `OMES_HERMES_HARDENING` is enabled)
   and its enforcing authority (the kernel cgroup via systemd). Findings `budget.host_limits_not_applicable`,
   `budget.host_limits_unknown`, `budget.host_limit_unlimited` and `budget.host_limit_unknown` are info
-  only: host limits never change the overall `status` or the exit code. Rootless Compose limits
-  (`mem_limit`, `cpus`, `pids_limit`) are Not implemented yet (tracked in #359).
+  only: host limits never change the overall `status` or the exit code.
+- `compose_limits` reports the rootless Compose limits (`mem_limit`, `cpus`, `pids_limit`) of every
+  compose-backed agent manifest OMES manages (issue #359, item 2). For each such agent OMES plans the
+  manifest with the same code that renders the file (`agent/compose.py`), reads the **declared** limits
+  from the `compose.yaml` OMES rendered (a read-only text parse; no compose command is run) and the
+  **observed** limits from the fixed read-only argv `docker inspect --type container --format
+  <HostConfig.Memory NanoCpus PidsLimit> <container>` through the same bounded no-shell runner (no
+  `sudo`; nothing is started, stopped or changed). Each limit is `bounded`, `unlimited` (Docker's 0, -1 or
+  `<nil>`; never reported as ok or bounded) or `unknown` (unreadable file, missing container or docker,
+  timeout, unparseable value). Each limit names its deciding authority (the operator, through the agent
+  manifest `resources`) and its enforcing authority (the container runtime cgroup), and each agent carries
+  an `agreement` per limit (`match`, `differs`, `unknown`). The state is `compose_services`,
+  `not_applicable` (no compose-backed manifest) or `unknown` (an unreadable manifest). Findings
+  `budget.compose_limits_not_applicable`, `budget.compose_limits_unknown`, `budget.compose_limit_unlimited`,
+  `budget.compose_limit_unknown` and `budget.compose_limit_drift` are info only: compose limits never change
+  the overall `status` or the exit code. The values are the declared and runtime-reported settings, not a
+  read of the kernel cgroup files.
 - Delegation limits are reported by `omes health agent-runtime` (§17.1) and are not read again.
+
+**Budget-policy contract (issue #359, implemented as a contract and a pure evaluator).** AWCMS is the
+deciding authority for a budget. `contracts/budget/v1/` defines `budget-policy` (scope tenant, worker or
+agent run with an optional parent that is accounted independently; limit kinds; `enforcement` of
+`hard_deny` or `soft_warning`; the `enforcing_authority` of each limit; an expiring, fenced concurrency
+`lease`) and `budget-usage-record` (an `amount` that is an integer or the string `unknown`, with `source`
+and `confidence`; missing usage is `unknown`, never 0; a retry chain is counted once).
+`lib/omes/py/observability/budget_policy.py` validates both and evaluates a supplied policy for OMES's own
+host-side admission: only a limit whose `enforcing_authority` is `omes` (today `concurrency`) can be applied
+by OMES, and every other limit is reported as evidence that Hermes, infrastructure or the provider
+enforces. It is not wired into the job store, the worker or `omes health budget`, and it meters nothing.
+Not implemented yet (tracked in #359): usage intake from a real source, AWCMS consumption and re-vendoring
+of the contract, upstream [awcms#1541](https://github.com/ahliweb/awcms/issues/1541) coordination, and a
+scoped emergency stop.
 
 OMES enforces no spend ceiling. To change a limit, configure Hermes itself (`agent.max_turns`,
 `agent.run_budget_seconds`, `agent.loop_caps.*`, `delegation.*`) or the provider's own billing controls;
