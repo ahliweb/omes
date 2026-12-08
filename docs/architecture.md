@@ -1201,6 +1201,12 @@ and only with the explicit `--active-probe` flag sends one fixed synthetic chat 
 same vetted destination path, plus, only with `--probe-tool-call` / `--probe-stream`, one fixed tool-call and one
 fixed streaming request ([#354](https://github.com/ahliweb/omes/issues/354);
 [docs/ai-inference-serving-architecture.md §3.2](ai-inference-serving-architecture.md)).
+A typed, read-only host capacity snapshot is implemented as `omes health resources` and the
+`health_resources` control-job operation ([#404](https://github.com/ahliweb/omes/issues/404); capability
+`omes.health.resource_snapshot`, observability plane, authority `omes`; see
+[lib/omes/py/health/resources.py](../lib/omes/py/health/resources.py) and
+[docs/control-center-contracts.md §2.4a](control-center-contracts.md)): it reads `/proc`, `statvfs`, `docker stats` and
+`systemctl show` only, writes nothing, and reports unreadable values as `unavailable`, never zero.
 The full policy, regulatory context, standards mapping, and examples are in
 [docs/ai-data-privacy-and-model-security.md](ai-data-privacy-and-model-security.md).
 
@@ -1506,7 +1512,7 @@ The statement in §18.2 is unchanged: OMES does not mediate all Hermes-native to
 |---|---|---|
 | Coordinator/worker delegation and model tiering | Hermes | Delegated upstream; per-task model parameter absent at the pinned baseline (separate Hermes profiles per worker tier is the ADAPT path; OMES does not route models). Read-only configured-limits posture check implemented as `omes health agent-runtime` ([#270](https://github.com/ahliweb/omes/issues/270)); it reports configured, not effective, values |
 | Agent-run durability and restart (`unknown`) | Hermes | Delegated upstream; the OMES observer consumes `UNKNOWN` as terminal non-success (#271, implemented) |
-| Orphaned host-job reconciliation | OMES | Implemented (#271): `omes job reconcile`, executor identity instead of a lease; confirmed cancellation of running jobs and automatic invocation not implemented (tracked in [#395](https://github.com/ahliweb/omes/issues/395)) |
+| Orphaned host-job reconciliation | OMES | Implemented (#271): `omes job reconcile`, executor identity instead of a lease. Implemented (#395): confirmed cancellation of a `running` job (`omes job cancel` signals only the recorded executor and reports `cancelled` only after read-back proves it stopped, else `failed`/`outcome_unknown`; `docs/jobs.md` §7.2) and an opt-in, off-by-default systemd user timer that runs `omes job reconcile` (`modules/job-reconcile-timer`, `docs/jobs.md` §7.3) |
 | Cross-plane correlation/trace envelope | OMES contract (observability plane) | Contract, validator and deterministic convergence reducer implemented (`contracts/observability/v1/correlation-envelope.schema.json`, `lib/omes/py/observability/envelope.py`, capability `omes.observability.correlation_envelope`); evidence only, never authority. OMES-side ID propagation through job, audit and worker-result flows and a job-record envelope projection implemented ([#356](https://github.com/ahliweb/omes/issues/356)); an envelope store, other producers and the AWCMS side: Not implemented yet (tracked in [#356](https://github.com/ahliweb/omes/issues/356)) |
 | ACP (inbound) | Hermes | Delegated upstream (`hermes acp`); read-only configured tool-surface posture implemented as `omes health acp` ([#273](https://github.com/ahliweb/omes/issues/273)); live session exposure is not observable and is reported as unknown |
 | ACP (outbound client) | Hermes | Deferred to upstream proposal [hermes-agent#5257](https://github.com/NousResearch/hermes-agent/issues/5257) |

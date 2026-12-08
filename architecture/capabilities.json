@@ -970,6 +970,27 @@
       ]
     },
     {
+      "capability_id": "omes.health.resource_snapshot",
+      "title": "OMES Read-Only Host Capacity Snapshot (CPU, memory, disk, inodes, network counters, container and managed-service stats; typed health_resources operation)",
+      "authority": "omes",
+      "upstream_project": "ahliweb/omes",
+      "supported_baseline": "unreleased-main",
+      "observed_upstream_revision": null,
+      "maturity": "released_unverified",
+      "disposition": "adapt",
+      "plane": "observability",
+      "execution_semantics": "observational",
+      "implementation_status": "implemented",
+      "omes_module": "health",
+      "duplication_allowed": false,
+      "adr_reference": "ADR-0017",
+      "removal_trigger": null,
+      "evidence_urls": [
+        "https://github.com/ahliweb/omes/blob/main/contracts/control-center/v1/health-resources.snapshot.schema.json",
+        "https://github.com/ahliweb/omes/issues/404"
+      ]
+    },
+    {
       "capability_id": "omes.observability.correlation_envelope",
       "title": "OMES Cross-Plane Evidence Envelopes: Correlation, Convergence and Policy Decision Composition",
       "authority": "omes",
