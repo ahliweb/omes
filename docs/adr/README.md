@@ -47,6 +47,7 @@ architecture and state model."
 | [0033](0033-browser-data-transfer-ownership-and-playwright-boundary.md) | Delegated AI browser transfer with constrained Playwright and existing AWCMS Control Center | Proposed |
 | [0034](0034-local-ci-as-the-per-pr-check.md) | Local CI as the per-PR check; GitHub Actions manual-only | Accepted |
 | [0036](0036-omes-web-separated-repositories-versioned-integration.md) | OMES and OMES-Web remain separate with versioned integrations and canonical Control Center ownership | Proposed |
+| [0037](0037-security-intelligence-zero-database-access-boundary.md) | Linux security intelligence is opt-in, metadata-only and cannot reach database content | Proposed |
 
 ADRs 0012 and 0013 were authored on 2026-09-19 as part of issue
 [#85](https://github.com/ahliweb/omes/issues/85), "Define an
@@ -132,6 +133,14 @@ ADR 0034 was authored on 2026-10-15 as part of issue
 workflows) and [#315](https://github.com/ahliweb/omes/issues/315) (fail-closed
 release gate). Numbers 0031–0033 were taken by #264 (PR
 [#268](https://github.com/ahliweb/omes/pull/268)), #278 and #307.
+
+ADR 0037 was authored on 2026-12-08 as part of issue
+[#376](https://github.com/ahliweb/omes/issues/376), under epic
+[#375](https://github.com/ahliweb/omes/issues/375), "docs(security-intelligence):
+ADR, threat model and capability ownership for zero-database-access Linux
+security monitoring." Number 0035 stays reserved for voice cloning
+([#335](https://github.com/ahliweb/omes/issues/335)). It is **Proposed**:
+accepting it is the owner's Gate 9 decision.
 
 ## Conventions
 
