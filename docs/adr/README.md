@@ -48,6 +48,7 @@ architecture and state model."
 | [0034](0034-local-ci-as-the-per-pr-check.md) | Local CI as the per-PR check; GitHub Actions manual-only | Accepted |
 | [0036](0036-omes-web-separated-repositories-versioned-integration.md) | OMES and OMES-Web remain separate with versioned integrations and canonical Control Center ownership | Proposed |
 | [0037](0037-security-intelligence-zero-database-access-boundary.md) | Linux security intelligence is opt-in, metadata-only and cannot reach database content | Proposed |
+| [0038](0038-operator-only-hermes-ai-management-boundary.md) | Hermes AI management through the Control Center is operator-only, capability-scoped and typed | Proposed |
 
 ADRs 0012 and 0013 were authored on 2026-09-19 as part of issue
 [#85](https://github.com/ahliweb/omes/issues/85), "Define an

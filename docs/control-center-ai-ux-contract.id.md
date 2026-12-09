@@ -15,7 +15,7 @@
 | OM-07 | Audit log | SUDAH ADA | OMES Control |
 | OM-08 | Worker enrollment | SUDAH ADA | OMES Control |
 | OM-09 | Architecture /mission-control | Route sudah ada, tetapi snapshot/read-only, bukan kontrol tanpa batas | OMES Control |
-| OM-10 | Workspace manajemen agen AI, approval berizin | RENCANA | OMES #343/#344 |
+| OM-10 | Workspace manajemen agen AI, approval berizin | RENCANA; kepemilikan hanya operator menurut [ADR-0038](adr/0038-operator-only-hermes-ai-management-boundary.md) yang Proposed, tanpa tulis per tenant | OMES #343/#344 |
 | OM-11 | Digital twin organisasi 3D dan coordinator | RENCANA | #263/#264/#277 |
 | OM-12 | Browser-transfer, checkpoint dan intervensi operator | RENCANA | #294/#300–#306 |
 | OM-13 | SSE/WS Bun untuk proyeksi progres CRM | RENCANA, menunggu ADR | AWCMS #1168/#1171 |
@@ -47,7 +47,7 @@ Navigasi: Fleet → Servers & Drift → Deployments → Operations & Jobs → He
 
 **OM-09 Architecture/Mission Control:** tampilan arsitektur adalah pinned release snapshot, tree/graf memuat provenance, timestamp, label read-only/stale. Fitur digital twin 3D #263 masih rencana. Sediakan tampilan 2D keyboard-accessible dan reduced-motion.
 
-**OM-10 AI Management (rencana):** tab Agents/Sessions/Policies/Knowledge Egress/Approvals/Budgets/Audit. Kartu ID agen, provider/model, izin kemampuan, scope, health, waktu observasi, estimasi biaya jika tersedia, kesalahan dan tugas terhubung. Proposal menjelaskan tujuan, typed tool allowlist, klasifikasi data, budget, checkpoint manusia dan kedaluwarsa. Approve/Deny berdasarkan policy server; tidak boleh membaca database privat Hermes, menjalankan root shell atau mengekspor credential. Mode CRM Assist default, bukan autonomous send.
+**OM-10 AI Management (rencana):** tab Agents/Sessions/Policies/Knowledge Egress/Approvals/Budgets/Audit. Kartu ID agen, provider/model, izin kemampuan, scope, health, waktu observasi, estimasi biaya jika tersedia, kesalahan dan tugas terhubung. Proposal menjelaskan tujuan, typed tool allowlist, klasifikasi data, budget, checkpoint manusia dan kedaluwarsa. Approve/Deny berdasarkan policy server; tidak boleh membaca database privat Hermes, menjalankan root shell atau mengekspor credential. Mode CRM Assist default, bukan autonomous send. Lingkup (keputusan pemilik 2026-12-10, tercatat di [ADR-0038](adr/0038-operator-only-hermes-ai-management-boundary.md) yang Proposed dan belum diterima): setiap aksi manajemen dibatasi pada operator atau pemilik tingkat host; tidak ada peran tenant yang mendapat akses tulis sampai gerbang bukti isolasi tenant di ADR terpenuhi. Setiap kontrol yang ditawarkan di sini harus dipetakan ke satu baris [matriks kapabilitas](hermes-ai-management-capability-matrix.id.md) berkelas read-only, mutasi bertipe, atau perlu persetujuan, dan baris berstatus `UNVERIFIED` atau `NA` tidak boleh ditampilkan sebagai aksi yang tersedia. Belum ada bagian workspace ini yang diimplementasikan (Not implemented yet, tracked in [#344](https://github.com/ahliweb/omes/issues/344)).
 
 **OM-11 Digital Twin (rencana):** graf coordinator/worker/tugas yang memproyeksikan fakta AWCMS/OMES/Hermes, bukan mesin agen kedua. Klik node membawa operator ke rute detail 2D existing. Harus ada alternatif non-3D, keyboard, screen reader, reduced motion dan label data usang.
 

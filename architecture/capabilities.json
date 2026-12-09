@@ -1209,6 +1209,28 @@
         "https://github.com/ahliweb/omes/issues/380",
         "https://github.com/ahliweb/omes/issues/375"
       ]
+    },
+    {
+      "capability_id": "awcms.ai_management.projection",
+      "title": "AWCMS operator-only AI management review screens, authorization and approvals over typed OMES jobs and read-only Hermes evidence (upstream; proposed)",
+      "authority": "awcms",
+      "upstream_project": "awcms",
+      "supported_baseline": "n/a",
+      "observed_upstream_revision": null,
+      "maturity": "released_unverified",
+      "disposition": "defer",
+      "plane": "business_control",
+      "execution_semantics": "external_authority",
+      "implementation_status": "staged",
+      "omes_module": null,
+      "duplication_allowed": false,
+      "adr_reference": "ADR-0038",
+      "removal_trigger": null,
+      "evidence_urls": [
+        "https://github.com/ahliweb/omes/blob/main/docs/adr/0038-operator-only-hermes-ai-management-boundary.md",
+        "https://github.com/ahliweb/omes/issues/343",
+        "https://github.com/ahliweb/omes/issues/344"
+      ]
     }
   ]
 }

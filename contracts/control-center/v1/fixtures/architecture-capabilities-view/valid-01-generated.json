@@ -3,6 +3,16 @@
     {
       "authority": "awcms",
       "execution_semantics": "external_authority",
+      "id": "awcms.ai_management.projection",
+      "implementation_status": "staged",
+      "name": "AWCMS operator-only AI management review screens, authorization and approvals over typed OMES jobs and read-only Hermes evidence (upstream; proposed)",
+      "omes_module": null,
+      "plane": "business_control",
+      "upstream_project": "awcms"
+    },
+    {
+      "authority": "awcms",
+      "execution_semantics": "external_authority",
       "id": "awcms.commercial.billing",
       "implementation_status": "staged",
       "name": "AWCMS Commercial Subscriptions and Invoicing",
