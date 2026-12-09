@@ -1,0 +1,11 @@
+{
+  "description": "run_state completed although records failed.",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-completed-with-exceptions-interval.json",
+  "patch": {
+    "run_state": "completed"
+  },
+  "expected_errors": [
+    "PARTIAL_FAILURE_SHOWN_AS_SUCCESS"
+  ]
+}

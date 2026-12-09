@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/site-profile.schema.json",
+  "title": "site-profile",
+  "description": "Immutable-revision site profile for browser data transfer (#300, parent #294): a registered origin allowlist plus data class and capabilities. Metadata only: no cookie, storage state, prompt, password, token or credential value of any kind; authentication is an opaque reference resolved at the worker boundary. AWCMS owns the record, tenant authorization and approval; this schema is a wire contract, not an authorization. A published revision never changes (content_hash pins it); a change is a new revision.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "site_profile_id",
+    "tenant_id",
+    "revision",
+    "revision_state",
+    "content_hash",
+    "role",
+    "allowed_origins",
+    "capabilities",
+    "data_class",
+    "owner_ref",
+    "auth_mode",
+    "created_at",
+    "created_by_ref"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "site_profile_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "revision_state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "published",
+        "retired"
+      ]
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "supersedes_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "source",
+        "destination",
+        "both"
+      ]
+    },
+    "allowed_origins": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 270,
+        "pattern": "^https://(?![0-9.]+(:[0-9]{1,5})?$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+(:[0-9]{1,5})?$"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "enum": [
+          "read_records",
+          "write_records",
+          "readback_records"
+        ]
+      }
+    },
+    "data_class": {
+      "type": "string",
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ]
+    },
+    "owner_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "auth_mode": {
+      "type": "string",
+      "enum": [
+        "none",
+        "interactive_human",
+        "opaque_reference"
+      ]
+    },
+    "auth_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "created_by_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    }
+  }
+}

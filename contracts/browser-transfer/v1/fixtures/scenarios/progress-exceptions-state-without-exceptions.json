@@ -1,0 +1,11 @@
+{
+  "description": "completed_with_exceptions with all records verified.",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-completed-clean.json",
+  "patch": {
+    "run_state": "completed_with_exceptions"
+  },
+  "expected_errors": [
+    "COMPLETED_WITH_EXCEPTIONS_INCONSISTENT"
+  ]
+}

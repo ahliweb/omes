@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "rollup_id": "roll-fixture-002",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "job_id": "job-fixture-001",
+  "rollup_kind": "snapshot",
+  "computed_from": "latest_record_state",
+  "run_state": "completed",
+  "unreconciled_event_gaps": 0,
+  "freshness": {
+    "status": "fresh",
+    "stale_after_seconds": 300,
+    "evaluated_at": "2026-12-09T02:00:00Z",
+    "last_event_at": "2026-12-09T01:59:30Z",
+    "last_worker_heartbeat_at": "2026-12-09T01:59:50Z"
+  },
+  "total_discovered": 100,
+  "by_state": {
+    "discovered": 0,
+    "extracted": 0,
+    "validated": 0,
+    "ready": 0,
+    "pre_submit_checked": 0,
+    "submitted_unknown": 0,
+    "verified_committed": 96,
+    "duplicate_skipped": 4,
+    "reconciliation_required": 0,
+    "paused_manual": 0,
+    "failed_nonretryable": 0
+  },
+  "paused_manual_with_unconfirmed_write": 0,
+  "buckets": {
+    "in_progress": 0,
+    "verified_committed": 96,
+    "duplicate_skipped": 4,
+    "rejected": 0,
+    "paused": 0,
+    "uncertain": 0,
+    "failed": 0
+  },
+  "generated_at": "2026-12-09T02:00:00Z"
+}

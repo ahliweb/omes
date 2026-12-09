@@ -1,0 +1,22 @@
+{
+  "description": "An action outside allowed_actions is an escalation.",
+  "kind": "approved-plan-use",
+  "plan": "approved-plan/valid-read-only-plan.json",
+  "claim": "plan-use-claim/valid-within-plan.json",
+  "plan_patch": {},
+  "claim_patch": {
+    "plan_id": "plan-fixture-002",
+    "plan_hash": "f48272f74ee4331ed8f2ed851ff889abfabfeca0ab4f4808dd74fb7b8b5f9f7f",
+    "requested_actions": [
+      "fill_registered_field"
+    ],
+    "cumulative_record_count": 5
+  },
+  "now": "2026-12-09T02:00:00Z",
+  "revoked_plan_ids": [],
+  "seen_claim_ids": [],
+  "approval_bindings": {},
+  "expected_denials": [
+    "PLAN_ACTION_ESCALATION"
+  ]
+}

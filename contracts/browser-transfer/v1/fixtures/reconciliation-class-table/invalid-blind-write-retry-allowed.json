@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "table_version": "1.0.0",
+  "blind_write_retry_allowed": true,
+  "evidence_content": "hashes_and_masked_refs_only",
+  "classes": [
+    {
+      "failure_class": "retryable_read",
+      "automatic_retry_allowed": true,
+      "next_actions": [
+        "retry_read"
+      ],
+      "target_state": "unchanged",
+      "evidence_retention": "short_lived",
+      "operator_visible": false
+    },
+    {
+      "failure_class": "nonretryable_input",
+      "automatic_retry_allowed": false,
+      "next_actions": [
+        "fail_nonretryable"
+      ],
+      "target_state": "failed_nonretryable",
+      "evidence_retention": "standard",
+      "operator_visible": true
+    },
+    {
+      "failure_class": "needs_login",
+      "automatic_retry_allowed": false,
+      "next_actions": [
+        "pause_for_login"
+      ],
+      "target_state": "paused_manual",
+      "evidence_retention": "standard",
+      "operator_visible": true
+    },
+    {
+      "failure_class": "policy_denied",
+      "automatic_retry_allowed": false,
+      "next_actions": [
+        "deny_policy"
+      ],
+      "target_state": "failed_nonretryable",
+      "evidence_retention": "extended_audit",
+      "operator_visible": true
+    },
+    {
+      "failure_class": "destination_unknown",
+      "automatic_retry_allowed": false,
+      "next_actions": [
+        "keep_reconciliation_required"
+      ],
+      "target_state": "reconciliation_required",
+      "evidence_retention": "extended_audit",
+      "operator_visible": true
+    },
+    {
+      "failure_class": "manual_required",
+      "automatic_retry_allowed": false,
+      "next_actions": [
+        "route_manual_review"
+      ],
+      "target_state": "paused_manual",
+      "evidence_retention": "extended_audit",
+      "operator_visible": true
+    }
+  ]
+}

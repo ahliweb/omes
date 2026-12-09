@@ -1,0 +1,21 @@
+{
+  "description": "The worker targets another destination profile revision.",
+  "kind": "approved-plan-use",
+  "plan": "approved-plan/valid-write-plan.json",
+  "claim": "plan-use-claim/valid-within-plan.json",
+  "plan_patch": {},
+  "claim_patch": {
+    "destination_site_profile": {
+      "site_profile_id": "site-destination-fixture",
+      "revision": 3,
+      "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+    }
+  },
+  "now": "2026-12-09T02:00:00Z",
+  "revoked_plan_ids": [],
+  "seen_claim_ids": [],
+  "approval_bindings": {},
+  "expected_denials": [
+    "PLAN_SITE_PROFILE_CHANGED"
+  ]
+}

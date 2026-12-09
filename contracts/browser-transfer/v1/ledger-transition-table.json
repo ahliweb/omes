@@ -1,0 +1,429 @@
+{
+  "schema_version": "1.0.0",
+  "table_version": "1.0.0",
+  "latest_state_wins": true,
+  "total_equals_sum_of_states": true,
+  "blind_resubmit_after_unknown_forbidden": true,
+  "states": [
+    {
+      "state": "discovered",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "extracted",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "validated",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "ready",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "pre_submit_checked",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "submitted_unknown",
+      "terminal": false,
+      "rollup_bucket": "uncertain"
+    },
+    {
+      "state": "verified_committed",
+      "terminal": true,
+      "rollup_bucket": "verified_committed"
+    },
+    {
+      "state": "duplicate_skipped",
+      "terminal": true,
+      "rollup_bucket": "duplicate_skipped"
+    },
+    {
+      "state": "reconciliation_required",
+      "terminal": false,
+      "rollup_bucket": "uncertain"
+    },
+    {
+      "state": "paused_manual",
+      "terminal": false,
+      "rollup_bucket": "paused"
+    },
+    {
+      "state": "failed_nonretryable",
+      "terminal": true,
+      "rollup_bucket": "failed"
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "t_discover",
+      "from": "none",
+      "to": "discovered",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_extract",
+      "from": "discovered",
+      "to": "extracted",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "safe_read_retry"
+    },
+    {
+      "transition_id": "t_validate",
+      "from": "extracted",
+      "to": "validated",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "safe_read_retry"
+    },
+    {
+      "transition_id": "t_mark_ready",
+      "from": "validated",
+      "to": "ready",
+      "guards": [
+        "lease_fencing_required",
+        "duplicate_lookup_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_skip_duplicate_validated",
+      "from": "validated",
+      "to": "duplicate_skipped",
+      "guards": [
+        "lease_fencing_required",
+        "duplicate_lookup_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pre_submit_check",
+      "from": "ready",
+      "to": "pre_submit_checked",
+      "guards": [
+        "lease_fencing_required",
+        "approved_plan_required"
+      ],
+      "retry": "safe_read_retry"
+    },
+    {
+      "transition_id": "t_skip_duplicate_pre_submit",
+      "from": "pre_submit_checked",
+      "to": "duplicate_skipped",
+      "guards": [
+        "lease_fencing_required",
+        "duplicate_lookup_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_submit",
+      "from": "pre_submit_checked",
+      "to": "submitted_unknown",
+      "guards": [
+        "lease_fencing_required",
+        "approved_plan_required"
+      ],
+      "retry": "never_blind_write_retry"
+    },
+    {
+      "transition_id": "t_verify_after_submit",
+      "from": "submitted_unknown",
+      "to": "verified_committed",
+      "guards": [
+        "lease_fencing_required",
+        "readback_match_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_to_reconciliation",
+      "from": "submitted_unknown",
+      "to": "reconciliation_required",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "never_blind_write_retry"
+    },
+    {
+      "transition_id": "t_verify_after_reconcile",
+      "from": "reconciliation_required",
+      "to": "verified_committed",
+      "guards": [
+        "lease_fencing_required",
+        "readback_match_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_skip_duplicate_reconciled",
+      "from": "reconciliation_required",
+      "to": "duplicate_skipped",
+      "guards": [
+        "lease_fencing_required",
+        "readback_match_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resubmit_after_proof",
+      "from": "reconciliation_required",
+      "to": "pre_submit_checked",
+      "guards": [
+        "lease_fencing_required",
+        "approved_plan_required",
+        "absence_proof_required"
+      ],
+      "retry": "never_blind_write_retry"
+    },
+    {
+      "transition_id": "t_fail_after_proof",
+      "from": "reconciliation_required",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required",
+        "absence_proof_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_fail_discovered",
+      "from": "discovered",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_fail_extracted",
+      "from": "extracted",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_fail_validated",
+      "from": "validated",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_fail_ready",
+      "from": "ready",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_fail_pre_submit_checked",
+      "from": "pre_submit_checked",
+      "to": "failed_nonretryable",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_discovered",
+      "from": "discovered",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_extracted",
+      "from": "extracted",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_validated",
+      "from": "validated",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_ready",
+      "from": "ready",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_pre_submit_checked",
+      "from": "pre_submit_checked",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_submitted_unknown",
+      "from": "submitted_unknown",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_pause_reconciliation_required",
+      "from": "reconciliation_required",
+      "to": "paused_manual",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_discovered",
+      "from": "paused_manual",
+      "to": "discovered",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_extracted",
+      "from": "paused_manual",
+      "to": "extracted",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_validated",
+      "from": "paused_manual",
+      "to": "validated",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_ready",
+      "from": "paused_manual",
+      "to": "ready",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_pre_submit_checked",
+      "from": "paused_manual",
+      "to": "pre_submit_checked",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    },
+    {
+      "transition_id": "t_resume_to_reconciliation_required",
+      "from": "paused_manual",
+      "to": "reconciliation_required",
+      "guards": [
+        "lease_fencing_required",
+        "human_resume_required",
+        "resume_matches_paused_from"
+      ],
+      "retry": "none"
+    }
+  ],
+  "rollup": {
+    "ordering_field": "record_version",
+    "buckets": [
+      {
+        "bucket": "in_progress",
+        "states": [
+          "discovered",
+          "extracted",
+          "validated",
+          "ready",
+          "pre_submit_checked"
+        ]
+      },
+      {
+        "bucket": "verified_committed",
+        "states": [
+          "verified_committed"
+        ]
+      },
+      {
+        "bucket": "duplicate_skipped",
+        "states": [
+          "duplicate_skipped"
+        ]
+      },
+      {
+        "bucket": "paused",
+        "states": [
+          "paused_manual"
+        ]
+      },
+      {
+        "bucket": "uncertain",
+        "states": [
+          "submitted_unknown",
+          "reconciliation_required"
+        ]
+      },
+      {
+        "bucket": "failed",
+        "states": [
+          "failed_nonretryable"
+        ]
+      }
+    ],
+    "paused_from_unconfirmed_write_counts_as": "uncertain",
+    "rejected_carved_from": "failed",
+    "rejected_failure_classes": [
+      "nonretryable_input",
+      "policy_denied"
+    ]
+  }
+}

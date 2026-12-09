@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "plan_id": "plan-fixture-001",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "template_ref": {
+    "template_id": "template-fixture",
+    "revision": 1,
+    "content_hash": "31c8dbba83bd6c1392fae25f6f8e99de80c14d5de569f16d1089badb24686fed"
+  },
+  "source_site_profile": {
+    "site_profile_id": "site-source-fixture",
+    "revision": 1,
+    "content_hash": "b08b265d640b7ccf5c6afdcec8fae7866f2ee9452922bd2d4b7f8e96da8e6cf1"
+  },
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2,
+    "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+  },
+  "mapping_ref": {
+    "mapping_id": "mapping-fixture",
+    "revision": 1,
+    "content_hash": "b599fca4b4e358f784418ec889023015e21210e5382316ee57a3bbf6af5d2054"
+  },
+  "data_class": "CONFIDENTIAL",
+  "allowed_actions": [
+    "navigate_registered",
+    "read_table_page",
+    "get_field_value",
+    "fill_registered_field",
+    "click_registered_action",
+    "wait_for_condition",
+    "verify_destination_record",
+    "pause_for_human"
+  ],
+  "allowed_field_ids": [
+    "customer_code",
+    "customer_name",
+    "joined_on"
+  ],
+  "max_records": 0,
+  "approval": {
+    "approval_id": "approval-fixture-001",
+    "approver_ref": "approver-ref-fixture",
+    "decision": "approved",
+    "decided_at": "2026-12-09T00:30:00Z"
+  },
+  "issued_at": "2026-12-09T01:00:00Z",
+  "expires_at": "2026-12-09T13:00:00Z",
+  "plan_hash": "be807700b26881988fb35ecb6a26ea0c52d2d03cb4de5d96af3ccb148e3c0d4e"
+}

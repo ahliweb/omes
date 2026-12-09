@@ -1,0 +1,48 @@
+{
+  "description": "Fewer listed exceptions than exception records, not flagged as truncated.",
+  "kind": "transfer-export-report",
+  "base": "transfer-export-report/valid-with-exceptions.json",
+  "patch": {
+    "exceptions": [
+      {
+        "record_key_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "state": "failed_nonretryable",
+        "reason_code": "DESTINATION_VALIDATION_REJECTED",
+        "failure_class": "nonretryable_input",
+        "operator_decision": "none",
+        "evidence_ref": "evidence/exc-0001"
+      },
+      {
+        "record_key_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "state": "failed_nonretryable",
+        "reason_code": "POLICY_FIELD_DENIED",
+        "failure_class": "policy_denied",
+        "operator_decision": "rejected"
+      },
+      {
+        "record_key_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+        "state": "failed_nonretryable",
+        "reason_code": "SOURCE_RECORD_MALFORMED",
+        "failure_class": "nonretryable_input",
+        "operator_decision": "skipped"
+      },
+      {
+        "record_key_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+        "state": "reconciliation_required",
+        "reason_code": "READBACK_AMBIGUOUS",
+        "failure_class": "destination_unknown",
+        "operator_decision": "none"
+      },
+      {
+        "record_key_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+        "state": "reconciliation_required",
+        "reason_code": "READBACK_UNAVAILABLE",
+        "failure_class": "destination_unknown",
+        "operator_decision": "none"
+      }
+    ]
+  },
+  "expected_errors": [
+    "REPORT_EXCEPTION_COUNT_MISMATCH"
+  ]
+}

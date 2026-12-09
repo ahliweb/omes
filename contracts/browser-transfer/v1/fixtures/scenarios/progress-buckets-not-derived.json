@@ -1,0 +1,20 @@
+{
+  "description": "A failed record is shown as verified.",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-running-fresh.json",
+  "patch": {
+    "buckets": {
+      "in_progress": 28,
+      "verified_committed": 62,
+      "duplicate_skipped": 4,
+      "rejected": 1,
+      "paused": 2,
+      "uncertain": 3,
+      "failed": 0
+    }
+  },
+  "expected_errors": [
+    "COUNTS_VERIFIED_MISMATCH",
+    "COUNTS_FAILED_SPLIT_MISMATCH"
+  ]
+}

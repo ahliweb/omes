@@ -1,0 +1,20 @@
+{
+  "description": "A paused record with an unconfirmed write counted as plain paused.",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-running-fresh.json",
+  "patch": {
+    "buckets": {
+      "in_progress": 28,
+      "verified_committed": 61,
+      "duplicate_skipped": 4,
+      "rejected": 1,
+      "paused": 3,
+      "uncertain": 2,
+      "failed": 1
+    }
+  },
+  "expected_errors": [
+    "COUNTS_PAUSED_MISMATCH",
+    "COUNTS_UNCERTAIN_MISMATCH"
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/reconciliation-class-table.schema.json",
+  "title": "reconciliation-class-table",
+  "description": "Failure classification vocabulary for browser transfer reconciliation (#303), as data (reconciliation-class-table.json): the six classes, the only next action each permits, whether an automatic retry is allowed (reads only), the record state it leads to, and the evidence retention class. blind_write_retry_allowed is the constant false: no class permits an automatic re-submit of a write. Retention classes are names, the periods belong to the AWCMS retention policy.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "table_version",
+    "blind_write_retry_allowed",
+    "evidence_content",
+    "classes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "table_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "blind_write_retry_allowed": {
+      "type": "boolean",
+      "const": false
+    },
+    "evidence_content": {
+      "type": "string",
+      "const": "hashes_and_masked_refs_only"
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": [
+          "failure_class",
+          "automatic_retry_allowed",
+          "next_actions",
+          "target_state",
+          "evidence_retention",
+          "operator_visible"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "failure_class": {
+            "type": "string",
+            "enum": [
+              "retryable_read",
+              "nonretryable_input",
+              "needs_login",
+              "policy_denied",
+              "destination_unknown",
+              "manual_required"
+            ]
+          },
+          "automatic_retry_allowed": {
+            "type": "boolean"
+          },
+          "next_actions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "mark_verified_committed",
+                "skip_as_duplicate",
+                "resubmit_after_absence_proof",
+                "retry_read",
+                "pause_for_login",
+                "route_manual_review",
+                "fail_nonretryable",
+                "deny_policy",
+                "keep_reconciliation_required"
+              ]
+            }
+          },
+          "target_state": {
+            "type": "string",
+            "enum": [
+              "unchanged",
+              "discovered",
+              "extracted",
+              "validated",
+              "ready",
+              "pre_submit_checked",
+              "submitted_unknown",
+              "verified_committed",
+              "duplicate_skipped",
+              "reconciliation_required",
+              "paused_manual",
+              "failed_nonretryable"
+            ]
+          },
+          "evidence_retention": {
+            "type": "string",
+            "enum": [
+              "short_lived",
+              "standard",
+              "extended_audit"
+            ]
+          },
+          "operator_visible": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

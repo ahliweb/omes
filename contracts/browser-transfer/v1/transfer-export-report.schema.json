@@ -1,0 +1,443 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/transfer-export-report.schema.json",
+  "title": "transfer-export-report",
+  "description": "Sanitized, reconciled export report of one browser transfer run (#304), rendered by AWCMS as JSON or CSV with the same columns. totals follow the same invariants as transfer-progress-rollup (total = sum of per-state counts; buckets derive from states; a partially failed run never reads as complete). Each exception is a record hash, state, reason code, failure class, operator decision and an optional privacy-safe evidence reference, never a value. Masking is on and record values are excluded by constant; retention is a class name, the period belongs to the AWCMS retention policy. Host evidence comes only from OMES.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report_id",
+    "tenant_id",
+    "workflow_id",
+    "run_id",
+    "job_id",
+    "export_format",
+    "run_state",
+    "started_at",
+    "generated_at",
+    "source_site_profile",
+    "destination_site_profile",
+    "mapping_ref",
+    "adapter_version",
+    "approvals_count",
+    "unreconciled_event_gaps",
+    "totals",
+    "exceptions",
+    "exceptions_truncated",
+    "masking",
+    "retention_class",
+    "data_class"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "report_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "workflow_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "export_format": {
+      "type": "string",
+      "enum": [
+        "json",
+        "csv"
+      ]
+    },
+    "run_state": {
+      "type": "string",
+      "enum": [
+        "running",
+        "paused_needs_login",
+        "paused_needs_review",
+        "paused_policy",
+        "reconciling",
+        "completed",
+        "completed_with_exceptions",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "started_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "finished_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "source_site_profile": {
+      "type": "object",
+      "required": [
+        "site_profile_id",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "site_profile_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "destination_site_profile": {
+      "type": "object",
+      "required": [
+        "site_profile_id",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "site_profile_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "mapping_ref": {
+      "type": "object",
+      "required": [
+        "mapping_id",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mapping_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "model_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_./:@+-]{1,128}$"
+    },
+    "adapter_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "approvals_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "unreconciled_event_gaps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "totals": {
+      "type": "object",
+      "required": [
+        "total_discovered",
+        "by_state",
+        "paused_manual_with_unconfirmed_write",
+        "buckets"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "total_discovered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "by_state": {
+          "type": "object",
+          "required": [
+            "discovered",
+            "extracted",
+            "validated",
+            "ready",
+            "pre_submit_checked",
+            "submitted_unknown",
+            "verified_committed",
+            "duplicate_skipped",
+            "reconciliation_required",
+            "paused_manual",
+            "failed_nonretryable"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "discovered": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "extracted": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "validated": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "ready": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "pre_submit_checked": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "submitted_unknown": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "verified_committed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "duplicate_skipped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "reconciliation_required": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "paused_manual": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "failed_nonretryable": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            }
+          }
+        },
+        "paused_manual_with_unconfirmed_write": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "buckets": {
+          "type": "object",
+          "required": [
+            "in_progress",
+            "verified_committed",
+            "duplicate_skipped",
+            "rejected",
+            "paused",
+            "uncertain",
+            "failed"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "in_progress": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "verified_committed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "duplicate_skipped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "rejected": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "paused": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "uncertain": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            },
+            "failed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000000
+            }
+          }
+        }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "required": [
+          "record_key_hash",
+          "state",
+          "reason_code",
+          "operator_decision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "record_key_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "paused_manual",
+              "submitted_unknown",
+              "reconciliation_required",
+              "failed_nonretryable"
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+          },
+          "failure_class": {
+            "type": "string",
+            "enum": [
+              "retryable_read",
+              "nonretryable_input",
+              "needs_login",
+              "policy_denied",
+              "destination_unknown",
+              "manual_required"
+            ]
+          },
+          "operator_decision": {
+            "type": "string",
+            "enum": [
+              "none",
+              "approved_retry",
+              "skipped",
+              "manual_resolved",
+              "rejected"
+            ]
+          },
+          "evidence_ref": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_./:-]{1,256}$"
+          }
+        }
+      }
+    },
+    "exceptions_truncated": {
+      "type": "boolean"
+    },
+    "masking": {
+      "type": "object",
+      "required": [
+        "applied",
+        "record_values_included"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "applied": {
+          "type": "boolean",
+          "const": true
+        },
+        "record_values_included": {
+          "type": "boolean",
+          "const": false
+        }
+      }
+    },
+    "retention_class": {
+      "type": "string",
+      "enum": [
+        "short_lived",
+        "standard",
+        "extended_audit"
+      ]
+    },
+    "data_class": {
+      "type": "string",
+      "enum": [
+        "PUBLIC",
+        "INTERNAL",
+        "CONFIDENTIAL",
+        "RESTRICTED"
+      ]
+    },
+    "host_evidence": {
+      "type": "object",
+      "required": [
+        "producer",
+        "contract",
+        "state",
+        "observed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "producer": {
+          "type": "string",
+          "const": "omes"
+        },
+        "contract": {
+          "type": "string",
+          "const": "browser-worker-readiness"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "degraded",
+            "blocked",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        }
+      }
+    }
+  }
+}

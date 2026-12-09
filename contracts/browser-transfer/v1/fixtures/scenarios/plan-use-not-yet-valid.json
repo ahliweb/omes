@@ -1,0 +1,15 @@
+{
+  "description": "Use before issued_at.",
+  "kind": "approved-plan-use",
+  "plan": "approved-plan/valid-write-plan.json",
+  "claim": "plan-use-claim/valid-within-plan.json",
+  "plan_patch": {},
+  "claim_patch": {},
+  "now": "2026-12-09T00:59:59Z",
+  "revoked_plan_ids": [],
+  "seen_claim_ids": [],
+  "approval_bindings": {},
+  "expected_denials": [
+    "PLAN_NOT_YET_VALID"
+  ]
+}

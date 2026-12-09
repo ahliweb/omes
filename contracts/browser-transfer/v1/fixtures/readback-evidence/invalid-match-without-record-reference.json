@@ -1,0 +1,47 @@
+{
+  "schema_version": "1.0.0",
+  "evidence_id": "rbk-fixture-001",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "job_id": "job-fixture-001",
+  "record_key_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "attempt_number": 1,
+  "method": "destination_detail_view",
+  "independent_of_submit_path": true,
+  "submit_signal": "toast",
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2
+  },
+  "mapping_ref": {
+    "mapping_id": "mapping-fixture",
+    "revision": 1
+  },
+  "fingerprint_algorithm": "sha256-canonical-v1",
+  "source_fingerprint": "51360464dba39df9153b556174b297908f6a1d91f90c74a3f2e4ffd12048ca87",
+  "destination_fingerprint": "51360464dba39df9153b556174b297908f6a1d91f90c74a3f2e4ffd12048ca87",
+  "field_results": [
+    {
+      "field_id": "customer_code",
+      "comparison": "exact",
+      "result": "match"
+    },
+    {
+      "field_id": "customer_name",
+      "comparison": "normalized_whitespace",
+      "result": "match"
+    },
+    {
+      "field_id": "joined_on",
+      "comparison": "date",
+      "result": "match"
+    }
+  ],
+  "verdict": "match",
+  "absence_search_complete": false,
+  "worker_id": "worker-fixture",
+  "adapter_version": "adapter-v1",
+  "evidence_ref": "evidence/rbk-fixture-001",
+  "observed_at": "2026-12-09T02:00:00Z"
+}

@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/reconciliation-outcome.schema.json",
+  "title": "reconciliation-outcome",
+  "description": "Outcome of one reconciliation attempt for a record after an uncertain write, timeout, crash or ambiguous click (#303). Invariant (no blind resubmit): a fresh submit (resubmit_after_absence_proof) is expressible only with an independent destination check that found the record absent after a complete search; marking a record committed or skipping it as a duplicate requires a read-back match; a write_uncertain record is never failed or policy-denied directly. Every other outcome carries one failure class and only the action that class permits. Hashes and identifiers only; AWCMS owns the reconciliation ledger and the operator review.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "outcome_id",
+    "tenant_id",
+    "workflow_id",
+    "run_id",
+    "job_id",
+    "record_key_hash",
+    "attempt_number",
+    "step_id",
+    "correlation_id",
+    "idempotency_key_hash",
+    "write_uncertain",
+    "destination_check_performed",
+    "next_action",
+    "reason_code",
+    "observed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "outcome_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "workflow_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "record_key_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "attempt_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "step_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "idempotency_key_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "write_uncertain": {
+      "type": "boolean"
+    },
+    "destination_check_performed": {
+      "type": "boolean"
+    },
+    "readback_evidence_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "readback_verdict": {
+      "type": "string",
+      "enum": [
+        "match",
+        "absent",
+        "ambiguous",
+        "unavailable"
+      ]
+    },
+    "absence_search_complete": {
+      "type": "boolean"
+    },
+    "failure_class": {
+      "type": "string",
+      "enum": [
+        "retryable_read",
+        "nonretryable_input",
+        "needs_login",
+        "policy_denied",
+        "destination_unknown",
+        "manual_required"
+      ]
+    },
+    "next_action": {
+      "type": "string",
+      "enum": [
+        "mark_verified_committed",
+        "skip_as_duplicate",
+        "resubmit_after_absence_proof",
+        "retry_read",
+        "pause_for_login",
+        "route_manual_review",
+        "fail_nonretryable",
+        "deny_policy",
+        "keep_reconciliation_required"
+      ]
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "readback_evidence_id",
+        "readback_verdict",
+        "absence_search_complete"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "resubmit_after_absence_proof"
+          ]
+        },
+        "destination_check_performed": {
+          "enum": [
+            true
+          ]
+        },
+        "readback_verdict": {
+          "enum": [
+            "absent"
+          ]
+        },
+        "absence_search_complete": {
+          "enum": [
+            true
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "readback_evidence_id",
+        "readback_verdict"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "mark_verified_committed",
+            "skip_as_duplicate"
+          ]
+        },
+        "destination_check_performed": {
+          "enum": [
+            true
+          ]
+        },
+        "readback_verdict": {
+          "enum": [
+            "match"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "retry_read"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "retryable_read"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "pause_for_login"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "needs_login"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "fail_nonretryable"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "nonretryable_input"
+          ]
+        },
+        "write_uncertain": {
+          "enum": [
+            false
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "deny_policy"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "policy_denied"
+          ]
+        },
+        "write_uncertain": {
+          "enum": [
+            false
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "keep_reconciliation_required"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "destination_unknown"
+          ]
+        }
+      }
+    },
+    {
+      "required": [
+        "failure_class"
+      ],
+      "properties": {
+        "next_action": {
+          "enum": [
+            "route_manual_review"
+          ]
+        },
+        "failure_class": {
+          "enum": [
+            "manual_required"
+          ]
+        }
+      }
+    }
+  ]
+}

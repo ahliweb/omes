@@ -1,0 +1,12 @@
+{
+  "description": "total_discovered is larger than the per-state sum (a record was never counted).",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-running-fresh.json",
+  "patch": {
+    "total_discovered": 101
+  },
+  "expected_errors": [
+    "COUNTS_TOTAL_NOT_SUM_OF_STATES",
+    "COUNTS_TOTAL_NOT_SUM_OF_BUCKETS"
+  ]
+}

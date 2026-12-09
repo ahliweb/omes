@@ -1,0 +1,11 @@
+{
+  "description": "A terminal run without finished_at.",
+  "kind": "transfer-export-report",
+  "base": "transfer-export-report/valid-with-exceptions.json",
+  "patch": {
+    "finished_at": null
+  },
+  "expected_errors": [
+    "REPORT_TERMINAL_WITHOUT_FINISHED_AT"
+  ]
+}
