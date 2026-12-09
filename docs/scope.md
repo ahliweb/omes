@@ -82,7 +82,7 @@ block used by both — see the CLI and module contract in
 
 ### 3.3 Linux security intelligence (proposed, epic #375)
 
-> **Status: proposed. Not implemented yet (tracked in #377-#385).** Decided in [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision). Nothing here is a shipped feature.
+> **Status: proposed. The wire contracts exist (issue #377); everything else is Not implemented yet (tracked in #378-#385).** Decided in [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision). Nothing here is a shipped feature.
 
 If it lands, the capability is **opt-in and disabled by default**, changes no default profile, and runs only on OMES's declared OS tiers (§6); it does not widen platform support. Supported use cases are detection and explanation of SSH and authentication abuse indications, exposed administrative or database **ports** (by listener metadata), firewall and service drift, outdated package applicability, container privilege posture, and HTTP authentication-abuse or enumeration signals from sanitised access metadata. Findings are indications (`ATTEMPT`, `INDICATOR`), never proof of compromise.
 

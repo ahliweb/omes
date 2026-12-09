@@ -274,6 +274,8 @@ Threats for the proposed opt-in Linux security intelligence capability ([ADR-003
 
 **Status for every row: Not implemented yet.** The mitigation column is the *planned* control and the child issue that must deliver it; nothing here is a shipped protection, and the capability must not be advertised as available. "Owner" is the authority that must act, not a named person. Fourteen abuse cases cover the thirteen cases the issue lists plus resource exhaustion.
 
+Status of the controls that rest on contracts: the #377 wire contracts (`contracts/security-telemetry/v1/`) now exist and pin the schema-level parts of the mitigations for `SI-02` (closed schema, route templates, length, cardinality and skew limits), `SI-05` (reference provenance with licence; unknown licence blocks indexing) and `SI-09` (tenant and host scope on every record, scoped references), with a reference checker for the cross-field rules. They are wire shapes and tests only: no sanitiser, collector or producer enforces them (Not implemented yet, tracked in #378, #379, #380, #382) and ADR-0037 is still Proposed. Residual risk is unchanged: a value that fits the allowed shape can still mislead.
+
 | ID | Abuse case | STRIDE | Mitigation (planned) | Residual risk | Owner | Tracked in |
 |---|---|---|---|---|---|---|
 | SI-01 | **Collector privilege misuse:** the collector, or an attacker who controls it, reads beyond its allowlist (all journal units, the container runtime socket, database files, application workspaces) or runs as root | Elevation of Privilege, Information Disclosure | Dedicated non-root identity; restricted unit (paths, capabilities, address families); fixed argv, no shell, no `sudo`; strict file and unit allowlists; a source needing excess privilege is `unsupported` and degrades; effective-state verification, not manifest only (SIR-04, SIR-06) | Root on the host can edit the unit; an OS or kernel flaw; an allowlisted source may still hold personal data | OMES | #378, #380 |
@@ -323,8 +325,10 @@ responsibility of the operator, not OMES:
 - Until issues #89–#102 land, the Control Center, billing, registrar, DNS, and GitHub controls
   described in T33–T38 are design requirements, not implemented protections. A public pilot
   must not advertise them as available.
-- Until the child issues of epic #375 land (#377-#385), the Linux security intelligence controls in
-  `SI-01`..`SI-14` (§5.z3) are design requirements under a Proposed ADR, not implemented protections.
+- Until the child issues of epic #375 land (#378-#385; the #377 wire contracts exist), the Linux security
+  intelligence controls in `SI-01`..`SI-14` (§5.z3) are design requirements under a Proposed ADR, not
+  implemented protections. A contract that rejects a forbidden shape protects nothing until a sanitiser
+  applies it before storage, logging, tracing or egress (tracked in #380).
   Even when delivered, metadata-only detection cannot confirm compromise or data theft, Hermes-native
   channels remain outside OMES mediation, and cross-host use stays blocked until #362 is closed with
   AWCMS verification.

@@ -1,0 +1,1 @@
+$.integrity.comparison: 'none' is not one of

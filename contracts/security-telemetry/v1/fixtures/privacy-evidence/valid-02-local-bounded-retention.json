@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "privacy_evidence",
+  "event_id": "prv-20261209-0002",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "omes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "live",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "window": {
+    "start": "2026-12-09T03:00:00Z",
+    "end": "2026-12-09T03:00:05Z"
+  },
+  "accepted_count": 120,
+  "rejected_total": 3,
+  "rejected_by_reason": {
+    "unknown_key": 1,
+    "forbidden_content": 1,
+    "oversize": 0,
+    "timestamp_skew": 1,
+    "cardinality_overflow": 0,
+    "unregistered_source": 0,
+    "schema_invalid": 0,
+    "tenant_mismatch": 0
+  },
+  "egress_reason_codes": [
+    "AI_EGRESS_ALLOW_LOCAL_ONLY"
+  ],
+  "pseudonymisation": {
+    "scheme": "keyed_hash_v1",
+    "key_epoch": 3,
+    "key_location": "host_local"
+  },
+  "canary_run": {
+    "state": "passed",
+    "forbidden_byte_count": 0
+  },
+  "raw_content_retained": false,
+  "retention": {
+    "persisted": "local_bounded",
+    "max_age_seconds": 604800,
+    "identifying_metadata_max_age_seconds": 86400
+  },
+  "status": "ok"
+}

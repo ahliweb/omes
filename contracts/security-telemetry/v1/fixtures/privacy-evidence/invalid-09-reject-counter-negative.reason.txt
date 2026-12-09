@@ -1,0 +1,1 @@
+$.rejected_total: -1 is less than minimum 0

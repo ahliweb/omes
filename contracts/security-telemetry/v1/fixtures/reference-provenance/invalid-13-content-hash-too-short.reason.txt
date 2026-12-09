@@ -1,0 +1,1 @@
+$.content_hash.value: 'abc123' does not match pattern

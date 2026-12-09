@@ -1,0 +1,1 @@
+$.contains_telemetry: expected const False, got True

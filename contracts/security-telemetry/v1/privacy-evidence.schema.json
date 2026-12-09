@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/security-telemetry/v1/privacy-evidence.schema.json",
+  "title": "privacy-evidence",
+  "description": "Evidence of what the telemetry sanitiser did over a window: counts by outcome and closed reason, pseudonymisation scheme, canary result, retention declaration (issue #377; producer is #380). Counts and enums only; no raw bytes, no sample of a rejected event. Contract for a PROPOSED capability (ADR-0037, status Proposed; Gate 9 not passed): a wire shape only. No collector, sanitiser or producer exists (Not implemented yet, tracked in #378, #380). Allowlist-only: every object is closed, every string is an enum or a bounded pattern, and there is no free-text, command, query, header, body, credential, raw-address or file-content field.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_type",
+    "event_id",
+    "data_domain",
+    "source_authority",
+    "tenant_id",
+    "host_id",
+    "correlation_id",
+    "observed_at",
+    "source_timestamp",
+    "freshness",
+    "classification",
+    "redaction_state",
+    "window",
+    "accepted_count",
+    "rejected_total",
+    "rejected_by_reason",
+    "egress_reason_codes",
+    "pseudonymisation",
+    "canary_run",
+    "raw_content_retained",
+    "retention",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0.0"
+      ],
+      "description": "Contract version. Only major version 1 exists; a consumer MUST fail closed on any other major version (tests/py/contracts/security_telemetry_reference.py)."
+    },
+    "record_type": {
+      "const": "privacy_evidence",
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+      "description": "Producer-unique record identifier; the deduplication key. Same ID model as contracts/observability/v1/correlation-envelope.schema.json."
+    },
+    "data_domain": {
+      "const": "SECURITY_TELEMETRY",
+      "type": "string",
+      "description": "Domain tag only. It is NOT a data classification and the generic ai-egress classification enum is not widened (ADR-0037 rule 6)."
+    },
+    "source_authority": {
+      "type": "string",
+      "enum": [
+        "omes"
+      ],
+      "description": "Which authority produced the record; a subset of the authority enum of the correlation envelope. The producer is a witness, not the owner of other planes' state."
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Exactly one tenant. A list, wildcard or delimiter-joined value does not match the pattern."
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    },
+    "span_id": {
+      "type": "string",
+      "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the producer recorded this record (UTC, RFC 3339, `Z` suffix; calendar validity and skew are checked by the reference checker)."
+    },
+    "source_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the underlying observation happened at its source (UTC, `Z` suffix)."
+    },
+    "freshness": {
+      "type": "string",
+      "enum": [
+        "live",
+        "stale",
+        "unknown"
+      ],
+      "description": "Producer's statement about the evidence. Missing or unverifiable evidence is `unknown`, never `live`. A `live` record whose observed_at is older than the reference checker's maximum age is rejected as stale."
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "INTERNAL"
+      ],
+      "description": "Existing ADR-0029 class from contracts/ai-egress/v1 (never widened). Required; no default. RESTRICTED never appears in this contract set: restricted material is rejected before a record exists."
+    },
+    "redaction_state": {
+      "type": "string",
+      "enum": [
+        "none_required",
+        "redacted",
+        "withheld"
+      ]
+    },
+    "evidence_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/#-]{1,256}$",
+      "description": "Opaque locator of evidence held elsewhere, never the evidence itself."
+    },
+    "host_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Exactly one monitored host within the tenant."
+    },
+    "window": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        }
+      }
+    },
+    "accepted_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "rejected_total": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000000
+    },
+    "rejected_by_reason": {
+      "type": "object",
+      "required": [
+        "unknown_key",
+        "forbidden_content",
+        "oversize",
+        "timestamp_skew",
+        "cardinality_overflow",
+        "unregistered_source",
+        "schema_invalid",
+        "tenant_mismatch"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "unknown_key": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "forbidden_content": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "oversize": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "timestamp_skew": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "cardinality_overflow": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "unregistered_source": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "schema_invalid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "tenant_mismatch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        }
+      },
+      "description": "Bounded reject counters by closed reason. Only counters survive a rejected event: no raw bytes, no sample, no quarantine."
+    },
+    "egress_reason_codes": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "pattern": "^AI_EGRESS_[A-Z0-9_]{3,64}$"
+      },
+      "description": "Reason codes returned by the existing egress evaluator, reused unchanged (ADR-0037 rule 6, SIR-08). No new reason code is created here; a test pins fixture codes to lib/omes/py/privacy/egress_policy.py REASON_CODES."
+    },
+    "pseudonymisation": {
+      "type": "object",
+      "required": [
+        "scheme",
+        "key_epoch",
+        "key_location"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "keyed_hash_v1",
+            "none",
+            "unknown"
+          ]
+        },
+        "key_epoch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "key_location": {
+          "type": "string",
+          "enum": [
+            "host_local",
+            "none",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "canary_run": {
+      "type": "object",
+      "required": [
+        "state",
+        "forbidden_byte_count"
+      ],
+      "additionalProperties": false,
+      "description": "Result of the zero-forbidden-bytes canary run (SIR-03, owned by #380). `not_run` and `unknown` are never reported as passed.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_run",
+            "passed",
+            "failed",
+            "unknown"
+          ]
+        },
+        "forbidden_byte_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            {
+              "type": "string",
+              "enum": [
+                "unknown"
+              ]
+            }
+          ],
+          "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+        }
+      }
+    },
+    "raw_content_retained": {
+      "type": "boolean",
+      "const": false,
+      "description": "Always false: a sanitiser outcome never retains raw content."
+    },
+    "retention": {
+      "type": "object",
+      "required": [
+        "persisted",
+        "max_age_seconds",
+        "identifying_metadata_max_age_seconds"
+      ],
+      "additionalProperties": false,
+      "description": "Persistence declaration. Default is not persisted. When persisted, a finite maximum age is required and there is no unlimited or null option. The schema maximum is a structural sanity bound only (one year); the concrete per-class ceilings are owner decision O-4 and are still pending.",
+      "properties": {
+        "persisted": {
+          "type": "string",
+          "enum": [
+            "none",
+            "local_bounded",
+            "unknown"
+          ]
+        },
+        "max_age_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 31536000
+        },
+        "identifying_metadata_max_age_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 31536000
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "persisted": {
+              "const": "local_bounded"
+            },
+            "max_age_seconds": {
+              "type": "integer"
+            },
+            "identifying_metadata_max_age_seconds": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "properties": {
+            "persisted": {
+              "enum": [
+                "none",
+                "unknown"
+              ]
+            },
+            "max_age_seconds": {
+              "type": "null"
+            },
+            "identifying_metadata_max_age_seconds": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ok",
+        "degraded",
+        "blocked",
+        "unknown"
+      ]
+    }
+  }
+}

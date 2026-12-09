@@ -1,0 +1,1 @@
+$.action_category: 'ufw deny 22' is not one of

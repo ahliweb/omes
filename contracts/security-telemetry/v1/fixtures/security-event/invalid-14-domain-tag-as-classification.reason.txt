@@ -1,0 +1,1 @@
+$.classification: 'SECURITY_TELEMETRY' is not one of

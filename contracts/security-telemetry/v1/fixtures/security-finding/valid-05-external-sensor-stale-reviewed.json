@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "security_finding",
+  "event_id": "fnd-20261209-0005",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "external",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "stale",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "domain": "external_alert",
+  "finding_class": "INDICATOR",
+  "rule_id": "ext.sensor_summary",
+  "detector": {
+    "kind": "external_sensor",
+    "detector_id": "ext.sensor",
+    "detector_version": "2.3.0"
+  },
+  "severity": "medium",
+  "confidence": "medium",
+  "disposition": "accepted_risk",
+  "status": "stale",
+  "evidence_refs": [
+    {
+      "event_id": "evt-20261209-0001",
+      "tenant_id": "tenant-a",
+      "host_id": "host-a"
+    }
+  ],
+  "evidence_window": {
+    "first_source_timestamp": "2026-12-09T03:00:00Z",
+    "last_source_timestamp": "2026-12-09T03:00:05Z"
+  },
+  "source": {
+    "kind": "none",
+    "scheme": "none",
+    "pseudonym_id": null,
+    "key_epoch": null,
+    "network_class": "not_applicable"
+  },
+  "distinct_source_count": "unknown"
+}
