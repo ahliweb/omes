@@ -34,7 +34,8 @@ is only meaningful as a file of the release evidence bundle written by
 scripts/generate-release-bundle.py (listed in SHA256SUMS, checked by
 scripts/verify-release-bundle.py). An `unreleased` manifest (main, branches) is
 always `unsigned` and every consumer refuses it. Installer URI/sha256 and
-`verified_builds`: Not implemented yet (tracked in #352).
+`verified_builds`: Not implemented yet (tracked upstream in ahliweb/awcms#1631;
+#352 closed 2026-12-10).
 """
 from __future__ import annotations
 

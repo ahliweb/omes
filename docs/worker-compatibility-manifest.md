@@ -15,9 +15,9 @@ The manifest is a small, non-secret, schema-validated JSON document that says wh
 | Tests, including a synthetic enroll/poll/result/heartbeat flow | `tests/py/compat/test_worker_compat_manifest.py` | Implemented |
 | Integrity by release evidence bundle: the manifest is written into the bundle, listed in `SHA256SUMS` and `release-manifest.json`, named as a subject of `provenance.slsa.json`, and verified by `scripts/verify-release-bundle.py` | `lib/omes/py/provenance/release_bundle.py`, `scripts/generate-release-bundle.py`, `scripts/verify-release-bundle.py` | Implemented in code (owner decision on #352, 2026-12-08). No release has been cut with it yet |
 | Asymmetric signing (Ed25519, minisign, Sigstore) | n/a | Not adopted (owner decision on #352); can be added later without changing the checksum path |
-| Upload as a GitHub Release asset | `scripts/release.sh` uploads every file of the bundle directory | Happens automatically at the next release; no published release carries the manifest yet (tracked in #352) |
-| A reviewed installer URI and sha256 | n/a | Not implemented yet (tracked in #352); no release currently ships an installer asset, so `installer.status` is `not_published` |
-| AWCMS builds proven against a release (`verified_builds`) | n/a | Not implemented yet (tracked in #352); the consumer fixture run belongs to [AWCMS #1185](https://github.com/ahliweb/awcms/issues/1185) |
+| Upload as a GitHub Release asset | `scripts/release.sh` uploads every file of the bundle directory | Happens automatically at the next release; no published release carries the manifest yet. Release evidence is tracked upstream in [AWCMS #1631](https://github.com/ahliweb/awcms/issues/1631) (#352 closed 2026-12-10 by owner decision) |
+| A reviewed installer URI and sha256 | n/a | Not implemented yet (tracked upstream in [AWCMS #1631](https://github.com/ahliweb/awcms/issues/1631)); no release currently ships an installer asset, so `installer.status` is `not_published` |
+| AWCMS builds proven against a release (`verified_builds`) | n/a | Not implemented yet (tracked upstream in [AWCMS #1631](https://github.com/ahliweb/awcms/issues/1631)); the consumer fixture run belongs to [AWCMS #1185](https://github.com/ahliweb/awcms/issues/1185) |
 | OMES-Web deploy gate | OMES-Web | Not in this repository ([OMES-Web #20](https://github.com/ahliweb/omes-web/issues/20)) |
 
 ## 2. Content

@@ -182,7 +182,8 @@ Upstream status: adding `health_resources` to the closed operation enum (`deploy
 `operation-request`, `job-status.response`, `worker-poll.response`, `worker-result.request` and the
 `deployment.*` events) is a compatible enum widening, but AWCMS pins these files by SHA-256: its vendored
 copies, its `omes_control` operation enum and the upstream enum test must be re-vendored and updated
-together. Not implemented yet (tracked in #404; no upstream AWCMS pull request exists yet).
+together. Not implemented yet (tracked upstream in [AWCMS #1631](https://github.com/ahliweb/awcms/issues/1631); #404 closed
+2026-12-10 by owner decision, and no upstream AWCMS pull request exists yet).
 
 ### 2.5 `operation-request` and `deployment-view` (issue #91)
 
