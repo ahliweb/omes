@@ -499,7 +499,7 @@ Identifying network metadata is personal data under data-protection regimes such
 | Constrained Hermes analyst profile and cited retrieval integration | Not implemented yet (tracked in #382) |
 | Evidence-linked findings and typed, approval-gated remediation proposals | Not implemented yet (tracked in #383) |
 | AWCMS security projection and review queue | Not implemented yet (tracked in #384; implemented upstream in `ahliweb/awcms`, not here) |
-| Reproducible evaluation and privacy red-team | Not implemented yet (tracked in #385) |
+| Reproducible evaluation and privacy red-team | Protocol only: [evaluation protocol](research/security-intelligence-evaluation-protocol-2026-12-09.md) with all runs NOT_RUN; results Not implemented yet (tracked in #385) |
 | Cross-host telemetry and remote remediation | Blocked: AWCMS verification of signed worker requests is Not implemented yet (tracked in #362); trace continuity tracked in #356 |
 | Authorization record with expiry and revocation | Not implemented yet (tracked in #378, #380) |
 
