@@ -1,10 +1,10 @@
 🇮🇩 Bahasa Indonesia · 🇬🇧 [English (source)](carikbot-conversation-reference.md)
 
-<!-- i18n-source-hash: sha256:0800885e68d1ed5e3328977686a87dde713e7dfcc9066fc00f0fab8319a25a39 -->
+<!-- i18n-source-hash: sha256:6e68a5328d0ebe0a7e349b1a1419c72c8856ad3b8b1e311baac4c6aceb923c87 -->
 
 # Referensi Konsep CarikBot — Percakapan, Layanan, dan Kewenangan
 
-**Versi dokumen:** v1.1.0 · **Terakhir diperbarui:** 2026-11-30 · **Status:** riset/usulan F0 (proposed), bukan fungsi yang dirilis. Issue: [#401](https://github.com/ahliweb/omes/issues/401).
+**Versi dokumen:** v1.1.1 · **Terakhir diperbarui:** 2026-12-09 · **Status:** riset/usulan F0 (proposed), bukan fungsi yang dirilis. Issue: [#401](https://github.com/ahliweb/omes/issues/401).
 **Document changeset:** v1.1.0 menambah daftar sumber bertanggal dengan lisensi dan status verifikasi, tabel klasifikasi ADR-0017, matriks kepemilikan, status saat ini versus usulan, desain adapter, tabel kasus uji yang diperluas, tabel PII, pemetaan standar dan UU PDP, temuan dari pembacaan ulang sumber, serta bagian Gate 9 dan rollout. Tidak ada perubahan perilaku runtime.
 **Hanya rujukan:** konsep dari ekosistem CarikBot dan engine Carik dievaluasi; tidak ada kode sumber, teks, aset, tangkapan layar, merek, atau SDK yang disalin, dan tidak ada migrasi ke Free Pascal/FastPlaz/PHP lama yang diusulkan. Bila kelak disetujui, implementasinya independen dan orisinal.
 
@@ -65,7 +65,7 @@ Urutan: DELEGATE, PORT, ADAPT, DEFER, REJECT ([ADR-0017](adr/0017-upstream-first
 |---|---|---|
 | Engine percakapan, menu, dan formulir | Tidak ada di OMES; Hermes menyediakan kanal native | Tidak ada di OMES. Kontrak alur bertipe adalah urusan AWCMS, dengan issue, ADR, dan gate sendiri. |
 | Verifikasi webhook provider dan outbox | Bukan kapabilitas OMES; OMES hanya memverifikasi tanda tangan control-plane miliknya | Adapter provider sisi AWCMS, sebagaimana sudah dimiliki di sana. |
-| Bukti postur host untuk eksposur gateway, permukaan ACP, egress, hardening | Sebagian ada (lihat [hermes-integration.md](hermes-integration.md)) | Celah tersisa: [#357](https://github.com/ahliweb/omes/issues/357) (postur ACP) dan [#276](https://github.com/ahliweb/omes/issues/276) (profil isolasi beban kerja). Not implemented yet (tracked in #357 and #276). |
+| Bukti postur host untuk eksposur gateway, permukaan ACP, egress, hardening | Sebagian ada (lihat [hermes-integration.md](hermes-integration.md)) | Celah tersisa: [#444](https://github.com/ahliweb/omes/issues/444) (verifikasi langsung hardening dan egress ACP di host sekali-pakai; [#357](https://github.com/ahliweb/omes/issues/357) ditutup 2026-12-09) dan [#276](https://github.com/ahliweb/omes/issues/276) (profil isolasi beban kerja). Not implemented yet (tracked in #444 and #276). |
 | Kontrak kapabilitas Hermes untuk manajemen AWCMS | Desain terbuka | [#343](https://github.com/ahliweb/omes/issues/343) |
 | Pola kontrol platform agent | Batas terdokumentasi di [multi-agent-control-patterns.md](multi-agent-control-patterns.md) | Epic [#269](https://github.com/ahliweb/omes/issues/269) |
 | Perbandingan pendamping agent plane lama lain | Tugas rujukan terbuka | [#393](https://github.com/ahliweb/omes/issues/393) |
@@ -239,6 +239,9 @@ OMES bukan chatbot, engine dialog, proxy ACP, penjadwal agent, pemroses pembayar
 **Tidak ada implementasi runtime yang diotorisasi oleh referensi ini.**
 
 ## Changelog
+
+### v1.1.1 (2026-12-09)
+Baris celah tersisa diarahkan ulang: #357 ditutup, verifikasi di host nyata kini dilacak di #444.
 
 ### v1.1.0 (2026-11-30)
 Daftar sumber dengan tanggal akses, pengamatan lisensi, dan status verifikasi; temuan dari sumber; klasifikasi ADR-0017 dan matriks kepemilikan; saat ini versus usulan; desain adapter; tabel PII; kasus kerja diperluas (callback dipalsukan, replay, SSRF, signature webhook, tenant salah, consent dicabut); pemetaan standar dan UU PDP dengan status verifikasi; Gate 9, rollout, dan keterlacakan issue. Label informal REUSE diganti DELEGATE/PORT/ADAPT. Tanpa implementasi fitur.
