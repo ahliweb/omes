@@ -306,6 +306,16 @@ Threats for the proposed opt-in Linux security intelligence capability ([ADR-003
 | RR-09 | Trace and correlation continuity is incomplete across AWCMS, job, worker and host | M | L | Link to #356; evidence, not authority | OMES | #356 closed |
 | RR-10 | Children proceed on rules that the owner has not accepted | M | M | ADR stays Proposed; children cite it as proposed | The owner | Owner decision O-1 |
 
+### 5.z5 Consented voice cloning threat delta (issue #335, ADR-0035)
+
+Voice-specific abuse cases for the proposed consented voice cloning and cloned-voice text-to-speech capability ([ADR-0035](adr/0035-consented-voice-cloning-via-hermes-command-provider.md), status Proposed; the DPIA draft is pending controller and DPO acceptance) are kept in one place so this table stays focused. This section is a pointer, not a copy.
+
+| ID range | Scope | Where it lives | Status |
+|---|---|---|---|
+| `VC-01`..`VC-18` | Consent forgery, impersonation and fraud, replay or presentation attack, profile exfiltration, watermark stripping, direct Hermes bypass, prompt-driven misuse via Hermes channels, shell or text injection, resource exhaustion, model supply chain, egress, log and backup leakage, retention and erasure failure, minors and employees, evaluation data | [docs/voice-clone-integration.md §11](voice-clone-integration.md#11-threat-model-voice-specific-abuse-cases) | Proposed. Not implemented yet (tracked in #336-#342) |
+
+The mitigations there are requirements, not shipped properties. The OMES wrapper must enforce its own policy because OMES does not mediate Hermes-native tool execution ([architecture.md §18.2](architecture.md#182-limitations--read-this-before-assuming-omes-mediates-agent-behavior)).
+
 ## 6. Residual risk summary
 
 Even with every mitigation above implemented, the following risks remain and are the
@@ -328,6 +338,9 @@ responsibility of the operator, not OMES:
   Even when delivered, metadata-only detection cannot confirm compromise or data theft, Hermes-native
   channels remain outside OMES mediation, and cross-host use stays blocked until #362 is closed with
   AWCMS verification.
+- Until the child issues of epic #332 land (#336-#342), the voice-specific controls `VC-01`..`VC-18` (§5.z5) are
+  design requirements under a Proposed ADR, not implemented protections. Similarity checks do not prove consent,
+  watermark survival is unverified, and Hermes-side copies of synthesized audio cannot be erased by OMES.
 
 ## 7. Review cadence
 

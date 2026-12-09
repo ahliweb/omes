@@ -1209,6 +1209,29 @@
         "https://github.com/ahliweb/omes/issues/380",
         "https://github.com/ahliweb/omes/issues/375"
       ]
+    },
+    {
+      "capability_id": "omes.voice.consented_profile_wrapper",
+      "title": "Consented local voice-profile host module and allowlisted synthesis wrapper for the Hermes command TTS provider (proposed)",
+      "authority": "omes",
+      "upstream_project": "ahliweb/omes",
+      "supported_baseline": "n/a",
+      "observed_upstream_revision": null,
+      "maturity": "released_unverified",
+      "disposition": "adapt",
+      "plane": "host_control",
+      "execution_semantics": "deterministic",
+      "implementation_status": "staged",
+      "omes_module": null,
+      "duplication_allowed": false,
+      "adr_reference": "ADR-0035",
+      "removal_trigger": null,
+      "evidence_urls": [
+        "https://github.com/ahliweb/omes/blob/main/docs/adr/0035-consented-voice-cloning-via-hermes-command-provider.md",
+        "https://github.com/ahliweb/omes/blob/main/docs/voice-clone-integration.md",
+        "https://github.com/ahliweb/omes/issues/335",
+        "https://github.com/ahliweb/omes/issues/332"
+      ]
     }
   ]
 }

@@ -90,7 +90,7 @@ Status values: `documented` (upstream docs at the tag), `code-read` (source read
 
 ## Not covered
 
-No `docs/voice-clone-integration.md` exists yet, so this document stands alone and is indexed in `docs/README.md`. Reference-audio consent, storage, and deletion policy, provider choice, and any OMES behaviour belong to #332 and ADR-0035 and are not decided here. No code, dependency, CI, or normative rule changes.
+The Proposed design that consumes this evidence is [voice-clone-integration.md](voice-clone-integration.md) with [ADR-0035](adr/0035-consented-voice-cloning-via-hermes-command-provider.md) (#335); neither decides anything here. Reference-audio consent, storage, and deletion policy, provider choice, and any OMES behaviour belong to #332 and ADR-0035 and are not decided here. No code, dependency, CI, or normative rule changes.
 
 ## Changelog
 
