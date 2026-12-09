@@ -306,6 +306,11 @@ Threats for the proposed opt-in Linux security intelligence capability ([ADR-003
 | RR-09 | Trace and correlation continuity is incomplete across AWCMS, job, worker and host | M | L | Link to #356; evidence, not authority | OMES | #356 closed |
 | RR-10 | Children proceed on rules that the owner has not accepted | M | M | ADR stays Proposed; children cite it as proposed | The owner | Owner decision O-1 |
 
+
+### 5.z6 Operator-only Hermes AI management delta (issue #343, ADR-0038)
+
+Threats `AM-01` to `AM-14` for the Control Center boundary that would manage Hermes AI settings (tenant crossover, confused deputy through the Control Center, prompt injection into management actions, credential exposure, privilege escalation through profile edits, stale or invented evidence, shared OAuth logins, dashboard or API-server exposure, cron as arbitrary instruction, skill and plugin supply chain, false emergency-stop success, spend runaway, egress through a provider change, audit gap through direct Hermes channels) are recorded in [ADR-0038](adr/0038-operator-only-hermes-ai-management-boundary.md), with per-capability evidence in [hermes-ai-management-capability-matrix.md](hermes-ai-management-capability-matrix.md). Status: Proposed; every control is Not implemented yet (tracked in #344) unless the ADR cites an existing repository file. Section numbers 5.z4 and 5.z5 are used by the workload-cleanup (#276) and voice-cloning (#335) deltas.
+
 ## 6. Residual risk summary
 
 Even with every mitigation above implemented, the following risks remain and are the
