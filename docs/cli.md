@@ -606,7 +606,8 @@ nothing was sent) or `not_used` (`skipped_prior_failure`: config or policy faile
 Example: `omes health inference-endpoint --json --active-probe --credential-ref systemd:llm-token --endpoint https://llm.internal:8443 --ca-file /etc/ssl/internal-ca.pem --model my-model`
 inside a unit that has `LoadCredential=llm-token:/etc/omes/llm-token`.
 
-Not implemented yet (tracked in #354): an operator-supplied or per-model fixture. Output without the new flags
+An operator-supplied or per-model fixture is not provided: declined by the owner on #354 (2026-12-09), because an
+operator-supplied prompt would break the fixed, non-sensitive fixture rule; a later need opens a new issue. Output without the new flags
 differs from the pre-#354 shape only in the `active_probe` layer reason (`active_probe_not_run` replaces
 `active_probe_not_implemented`).
 
@@ -847,7 +848,8 @@ The human (non `--json`) output renders the block as three `[omes]` lines, `prof
 `egress profile`; for example `hardening profile  unknown (not_recorded)` or
 `hardening profile  present (strict)`. A missing or unrecognised `profile` is rendered as `unknown`. With `--json`,
 stdout stays the machine-readable document only. Live verification of the hardening and egress unit state is not
-implemented (tracked in [#357](https://github.com/ahliweb/omes/issues/357)); it needs a real host.
+implemented (tracked in [#444](https://github.com/ahliweb/omes/issues/444), the disposable-host drill, since #357 closed
+on 2026-12-09); it needs a real host.
 
 Exit codes: 0 status is `ok`/`warn`, 7 status is `unknown`, 2 usage error.
 

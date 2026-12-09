@@ -9,12 +9,12 @@
 
 | Field | Value |
 |---|---|
-| Document version | 1.1.0 |
-| Date | 2026-11-30 |
-| Document changeset | v1.1.0: sources re-read on 2026-11-30 with verification status, license statement made exact, privacy-research link, regulatory and evidence sections, issue acceptance traceability. v1.0.0 (2026-11-10): first classification. |
+| Document version | 1.1.1 |
+| Date | 2026-12-09 |
+| Document changeset | v1.1.1: issue status refreshed (#357 closed; live-host gap moved to #444). Previous: v1.1.0: sources re-read on 2026-11-30 with verification status, license statement made exact, privacy-research link, regulatory and evidence sections, issue acceptance traceability. v1.0.0 (2026-11-10): first classification. |
 | Status | Proposed architecture and research only (phase F0); not a production feature. |
 | Owning issue | [#393](https://github.com/ahliweb/omes/issues/393) |
-| Related issues | [#269](https://github.com/ahliweb/omes/issues/269) (epic, open), [#273](https://github.com/ahliweb/omes/issues/273) (closed, `omes health acp`), [#357](https://github.com/ahliweb/omes/issues/357) (open, ACP posture gaps), [#375](https://github.com/ahliweb/omes/issues/375) (open, privacy-preserving security-intelligence epic), [#401](https://github.com/ahliweb/omes/issues/401) (open, sibling reference for a conversation-routing project) |
+| Related issues | [#269](https://github.com/ahliweb/omes/issues/269) (epic, open), [#273](https://github.com/ahliweb/omes/issues/273) (closed, `omes health acp`), [#357](https://github.com/ahliweb/omes/issues/357) (closed 2026-12-09, ACP posture gaps; live verification moved to [#444](https://github.com/ahliweb/omes/issues/444)), [#375](https://github.com/ahliweb/omes/issues/375) (open, privacy-preserving security-intelligence epic), [#401](https://github.com/ahliweb/omes/issues/401) (open, sibling reference for a conversation-routing project) |
 | Related decisions | [ADR-0017](adr/0017-upstream-first-ownership-and-boundary-enforcement.md), [ADR-0032](adr/0032-multi-agent-control-patterns-boundary.md), [multi-agent-control-patterns.md](multi-agent-control-patterns.md), [hermes-integration.md section 17.2](hermes-integration.md#172-acp-tool-surface-posture-issue-273) |
 | Authoritative standard | An internal cross-portfolio standard. This repository owns only its own surface and does not restate that standard. |
 
@@ -103,8 +103,8 @@ OMES observes or hardens the host side of the concept; **REJECT** = not adopted.
 | Item | State |
 |---|---|
 | `omes health acp` configured tool-surface check, installability hint, `session_exposure: "unknown"` | **Implemented** (#273 closed). |
-| Hardening and egress profile block, `acp.allow_always_discouraged`, absent-key semantics, outbound revisit criteria | Present in the repository (see `changes/357-acp-posture-gaps.md`); issue [#357](https://github.com/ahliweb/omes/issues/357) is still open and owns any remaining gap. |
-| Any further ACP posture evidence | Not implemented yet (tracked in #357) for any gap that issue owns; anything it does not own is proposed, no owner - research only. |
+| Hardening and egress profile block, `acp.allow_always_discouraged`, absent-key semantics, outbound revisit criteria | Present in the repository (see `changes/357-acp-posture-gaps.md`); issue [#357](https://github.com/ahliweb/omes/issues/357) closed on 2026-12-09; its only remaining gap, live verification of the hardening and egress unit state on a real host, is tracked in [#444](https://github.com/ahliweb/omes/issues/444). |
+| Any further ACP posture evidence | Not implemented yet (tracked in #444) for live host verification; anything it does not own is proposed, no owner - research only. |
 | A proof-of-concept comparing a FastPlaz-style loopback token handshake with Hermes' own ACP/MCP posture (section 8, scenario 6) | proposed, no owner - research only. |
 | Any OMES-side ACP/MCP proxy, server, client, wizard, generator or standalone-binary deployment | **Rejected** (not a deferral). |
 | Production implementation of anything in this document | Blocked until the required cross-spec and Definition-of-Ready gate; this issue adds documentation only. |
@@ -227,6 +227,9 @@ data or production secrets appear in prompts, logs or GitHub artifacts.
 | Any production implementation | Cross-spec and DoR gate passes | A new issue, not this one |
 
 ## Changelog
+
+### v1.1.1 (2026-12-09)
+Issue status refreshed: #357 closed, its live-host verification gap now tracked in #444.
 
 ### v1.1.0 (2026-11-30)
 Sources re-read with access date and verification status; FastPlaz license statement made exact; added related issues #375 and #401, a local-connector control checklist, regulatory references (assumed), and a gates and evidence rubric. Content merged from an earlier detailed draft on a separate branch and from the first draft of this change. No runtime change.

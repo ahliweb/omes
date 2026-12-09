@@ -2,7 +2,7 @@
 
 # CarikBot Concept Reference — Conversation, Services and Authority
 
-**Version:** v1.1.0 | **Updated:** 2026-11-30 | **Status:** F0 research/proposal (proposed, not released functionality). Issue: [#401](https://github.com/ahliweb/omes/issues/401).
+**Version:** v1.1.1 | **Updated:** 2026-12-09 | **Status:** F0 research/proposal (proposed, not released functionality). Issue: [#401](https://github.com/ahliweb/omes/issues/401).
 **Document changeset:** v1.1.0 adds a dated source register with license and verification status, an ADR-0017 classification table, an ownership matrix, current-versus-proposed status, adapter design, an expanded worked-case table, a PII table, a standards and UU PDP mapping, observations from re-reading the sources, and a Gate 9 and rollout section. No runtime behavior changes.
 **Reference only:** concepts from the CarikBot ecosystem and Carik engine are evaluated; no source code, text, assets, screenshots, brand or SDK is copied, and no migration to Free Pascal/FastPlaz/legacy PHP is proposed. Implementations, if ever approved, are independent and original.
 
@@ -63,7 +63,7 @@ Order: DELEGATE, PORT, ADAPT, DEFER, REJECT ([ADR-0017](adr/0017-upstream-first-
 |---|---|---|
 | Conversation, menu and form engine | None in OMES; Hermes provides native channels | None in OMES. Any typed flow contract is an AWCMS concern, subject to its own issue, ADR and gates. |
 | Provider webhook verification and outbox | Not an OMES capability; OMES verifies only its own control-plane signing | AWCMS-side provider adapters, as already owned there. |
-| Host posture evidence for gateway exposure, ACP surface, egress, hardening | Partly present (see [hermes-integration.md](hermes-integration.md)) | Remaining gaps: [#357](https://github.com/ahliweb/omes/issues/357) (ACP posture) and [#276](https://github.com/ahliweb/omes/issues/276) (workload isolation profile). Not implemented yet (tracked in #357 and #276). |
+| Host posture evidence for gateway exposure, ACP surface, egress, hardening | Partly present (see [hermes-integration.md](hermes-integration.md)) | Remaining gaps: [#444](https://github.com/ahliweb/omes/issues/444) (live ACP hardening and egress verification on a disposable host; [#357](https://github.com/ahliweb/omes/issues/357) closed 2026-12-09) and [#276](https://github.com/ahliweb/omes/issues/276) (workload isolation profile). Not implemented yet (tracked in #444 and #276). |
 | Hermes capability contract for AWCMS management | Open design | [#343](https://github.com/ahliweb/omes/issues/343) |
 | Agent platform control patterns | Boundary documented in [multi-agent-control-patterns.md](multi-agent-control-patterns.md) | Epic [#269](https://github.com/ahliweb/omes/issues/269) |
 | Sibling comparison of another legacy agent plane | Open reference task | [#393](https://github.com/ahliweb/omes/issues/393) |
@@ -237,6 +237,9 @@ OMES is not a chatbot, dialog engine, ACP proxy, agent scheduler, payment proces
 **No runtime implementation is authorized by this reference.**
 
 ## Changelog
+
+### v1.1.1 (2026-12-09)
+Remaining-gap row re-pointed: #357 closed, its live-host verification now tracked in #444.
 
 ### v1.1.0 (2026-11-30)
 Source register with access dates, license observation and verification status; observations from the sources; ADR-0017 classification and ownership matrix; current-versus-proposed; adapter design; PII table; expanded worked cases (spoofed callback, replay, SSRF, webhook signature, wrong tenant, revoked consent); standards and UU PDP mapping with verification status; Gate 9, rollout and issue traceability. Replaced the informal REUSE label with DELEGATE/PORT/ADAPT. No feature implementation.
