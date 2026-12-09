@@ -119,7 +119,7 @@ Audit and health output is **metadata only**: profile identifier, keyed hash (HM
 
 ## 11. Threat model: voice-specific abuse cases
 
-Scope: threats specific to consented voice cloning, in addition to the general host and Hermes threats in [threat-model.md](threat-model.md) and [security.md](security.md). [threat-model.md §5.z4](threat-model.md#5z4-consented-voice-cloning-threat-delta-issue-335-adr-0035) points here. Status of every mitigation: **Not implemented yet** (tracked in the issue named), so each row is a requirement, not a shipped property. Likelihood and severity are for the DPIA to rate (checklist C14).
+Scope: threats specific to consented voice cloning, in addition to the general host and Hermes threats in [threat-model.md](threat-model.md) and [security.md](security.md). [threat-model.md §5.z5](threat-model.md#5z5-consented-voice-cloning-threat-delta-issue-335-adr-0035) points here. Status of every mitigation: **Not implemented yet** (tracked in the issue named), so each row is a requirement, not a shipped property. Likelihood and severity are for the DPIA to rate (checklist C14).
 
 | Id | STRIDE | Abuse case | Proposed mitigation | Residual risk | Owner | Tracked in |
 |---|---|---|---|---|---|---|
