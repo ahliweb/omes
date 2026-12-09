@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0.0",
+  "claim_id": "claim-fixture-001",
+  "plan_id": "plan-fixture-001",
+  "plan_hash": "be807700b26881988fb35ecb6a26ea0c52d2d03cb4de5d96af3ccb148e3c0d4e",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "job_id": "job-fixture-001",
+  "worker_id": "worker-fixture",
+  "lease_id": "lease-fixture-001",
+  "fencing_epoch": 3,
+  "source_site_profile": {
+    "site_profile_id": "site-source-fixture",
+    "revision": 1,
+    "content_hash": "b08b265d640b7ccf5c6afdcec8fae7866f2ee9452922bd2d4b7f8e96da8e6cf1"
+  },
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2,
+    "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+  },
+  "mapping_ref": {
+    "mapping_id": "mapping-fixture",
+    "revision": 1,
+    "content_hash": "b599fca4b4e358f784418ec889023015e21210e5382316ee57a3bbf6af5d2054"
+  },
+  "requested_actions": [
+    "fill_registered_field",
+    "click_registered_action"
+  ],
+  "requested_field_ids": [
+    "customer_code",
+    "customer_name"
+  ],
+  "cumulative_record_count": 12,
+  "claimed_at": "2026-12-09T02:00:00Z"
+}

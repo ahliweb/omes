@@ -1,0 +1,113 @@
+{
+  "schema_version": "1.0.0",
+  "report_id": "report-fixture-001",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "job_id": "job-fixture-001",
+  "export_format": "json",
+  "run_state": "completed_with_exceptions",
+  "started_at": "2026-12-09T01:00:00Z",
+  "finished_at": "2026-12-09T01:59:00Z",
+  "generated_at": "2026-12-09T02:00:00Z",
+  "source_site_profile": {
+    "site_profile_id": "site-source-fixture",
+    "revision": 1
+  },
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2
+  },
+  "mapping_ref": {
+    "mapping_id": "mapping-fixture",
+    "revision": 1
+  },
+  "model_id": "qwen3.5:9b",
+  "adapter_version": "adapter-v1",
+  "approvals_count": 1,
+  "unreconciled_event_gaps": 0,
+  "totals": {
+    "total_discovered": 100,
+    "by_state": {
+      "discovered": 0,
+      "extracted": 0,
+      "validated": 0,
+      "ready": 0,
+      "pre_submit_checked": 0,
+      "submitted_unknown": 0,
+      "verified_committed": 90,
+      "duplicate_skipped": 4,
+      "reconciliation_required": 2,
+      "paused_manual": 1,
+      "failed_nonretryable": 3
+    },
+    "paused_manual_with_unconfirmed_write": 0,
+    "buckets": {
+      "in_progress": 0,
+      "verified_committed": 90,
+      "duplicate_skipped": 4,
+      "rejected": 2,
+      "paused": 1,
+      "uncertain": 2,
+      "failed": 1
+    }
+  },
+  "exceptions": [
+    {
+      "record_key_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "state": "failed_nonretryable",
+      "reason_code": "DESTINATION_VALIDATION_REJECTED",
+      "failure_class": "nonretryable_input",
+      "operator_decision": "none",
+      "evidence_ref": "evidence/exc-0001"
+    },
+    {
+      "record_key_hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "state": "failed_nonretryable",
+      "reason_code": "POLICY_FIELD_DENIED",
+      "failure_class": "policy_denied",
+      "operator_decision": "rejected"
+    },
+    {
+      "record_key_hash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "state": "failed_nonretryable",
+      "reason_code": "SOURCE_RECORD_MALFORMED",
+      "failure_class": "nonretryable_input",
+      "operator_decision": "skipped"
+    },
+    {
+      "record_key_hash": "2222222222222222222222222222222222222222222222222222222222222222",
+      "state": "reconciliation_required",
+      "reason_code": "READBACK_AMBIGUOUS",
+      "failure_class": "destination_unknown",
+      "operator_decision": "none"
+    },
+    {
+      "record_key_hash": "3333333333333333333333333333333333333333333333333333333333333333",
+      "state": "reconciliation_required",
+      "reason_code": "READBACK_UNAVAILABLE",
+      "failure_class": "destination_unknown",
+      "operator_decision": "none"
+    },
+    {
+      "record_key_hash": "4444444444444444444444444444444444444444444444444444444444444444",
+      "state": "paused_manual",
+      "reason_code": "LOGIN_EXPIRED",
+      "failure_class": "needs_login",
+      "operator_decision": "none"
+    }
+  ],
+  "exceptions_truncated": false,
+  "masking": {
+    "applied": true,
+    "record_values_included": false
+  },
+  "retention_class": "standard",
+  "data_class": "CONFIDENTIAL",
+  "host_evidence": {
+    "producer": "hermes",
+    "contract": "browser-worker-readiness",
+    "state": "ready",
+    "observed_at": "2026-12-09T00:58:00Z"
+  }
+}

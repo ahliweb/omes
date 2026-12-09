@@ -1,0 +1,11 @@
+{
+  "description": "run_state completed while an event gap is unreconciled.",
+  "kind": "transfer-progress-rollup",
+  "base": "transfer-progress-rollup/valid-completed-clean.json",
+  "patch": {
+    "unreconciled_event_gaps": 1
+  },
+  "expected_errors": [
+    "PARTIAL_FAILURE_SHOWN_AS_SUCCESS"
+  ]
+}

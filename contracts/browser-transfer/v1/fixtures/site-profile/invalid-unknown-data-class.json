@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "site_profile_id": "site-source-fixture",
+  "tenant_id": "tenant-fixture",
+  "revision": 1,
+  "revision_state": "published",
+  "role": "source",
+  "allowed_origins": [
+    "https://source.example.test"
+  ],
+  "capabilities": [
+    "read_records"
+  ],
+  "data_class": "SECRET",
+  "owner_ref": "owner-fixture",
+  "auth_mode": "interactive_human",
+  "created_at": "2026-12-08T01:00:00Z",
+  "created_by_ref": "user-ref-fixture",
+  "content_hash": "b08b265d640b7ccf5c6afdcec8fae7866f2ee9452922bd2d4b7f8e96da8e6cf1"
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "mapping_id": "mapping-fixture",
+  "tenant_id": "tenant-fixture",
+  "revision": 1,
+  "revision_state": "approved",
+  "source_site_profile": {
+    "site_profile_id": "site-source-fixture",
+    "revision": 1,
+    "content_hash": "b08b265d640b7ccf5c6afdcec8fae7866f2ee9452922bd2d4b7f8e96da8e6cf1"
+  },
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2,
+    "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+  },
+  "record_key_field_ids": [
+    "customer_code"
+  ],
+  "fingerprint_field_ids": [
+    "customer_code",
+    "customer_name",
+    "joined_on"
+  ],
+  "fields": [
+    {
+      "field_id": "customer_code",
+      "source_locator_id": "src.customer_code",
+      "destination_locator_id": "dst.customer_code",
+      "data_class": "INTERNAL",
+      "value_type": "string",
+      "required": true,
+      "transform": "trim",
+      "comparison": "fuzzy",
+      "max_length": 32
+    }
+  ],
+  "unmapped_field_policy": "pause_manual",
+  "preview_ref": "preview-fixture-001",
+  "review": {
+    "reviewer_ref": "reviewer-ref-fixture",
+    "reviewed_at": "2026-12-08T03:00:00Z",
+    "decision": "approved"
+  },
+  "created_at": "2026-12-08T02:00:00Z",
+  "created_by_ref": "user-ref-fixture",
+  "content_hash": "b599fca4b4e358f784418ec889023015e21210e5382316ee57a3bbf6af5d2054"
+}

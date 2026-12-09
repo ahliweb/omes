@@ -1,0 +1,21 @@
+{
+  "description": "The worker uses another mapping revision than the plan binds.",
+  "kind": "approved-plan-use",
+  "plan": "approved-plan/valid-write-plan.json",
+  "claim": "plan-use-claim/valid-within-plan.json",
+  "plan_patch": {},
+  "claim_patch": {
+    "mapping_ref": {
+      "mapping_id": "mapping-fixture",
+      "revision": 2,
+      "content_hash": "b599fca4b4e358f784418ec889023015e21210e5382316ee57a3bbf6af5d2054"
+    }
+  },
+  "now": "2026-12-09T02:00:00Z",
+  "revoked_plan_ids": [],
+  "seen_claim_ids": [],
+  "approval_bindings": {},
+  "expected_denials": [
+    "PLAN_MAPPING_CHANGED"
+  ]
+}

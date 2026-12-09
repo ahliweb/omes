@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/transfer-progress-rollup.schema.json",
+  "title": "transfer-progress-rollup",
+  "description": "Sanitized, reconciled progress rollup of one browser transfer run (#304), computed by AWCMS from the latest state of each ledger record, never from click or event counts. Invariants checked by the reference tests: total_discovered equals the sum of the per-state counts and of the buckets; the buckets derive from the states (a paused record whose write is unconfirmed counts as uncertain; rejected is carved out of failed); a run is completed only when every record is verified_committed or duplicate_skipped and no ingest gap is open. Missing worker or event evidence is stale or unknown, never fresh. Counts and identifiers only: no record values, page content, prompts or credentials. Host evidence comes only from OMES (host_evidence, the browser-worker-readiness producer).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "rollup_id",
+    "tenant_id",
+    "workflow_id",
+    "run_id",
+    "job_id",
+    "rollup_kind",
+    "computed_from",
+    "run_state",
+    "unreconciled_event_gaps",
+    "freshness",
+    "total_discovered",
+    "by_state",
+    "paused_manual_with_unconfirmed_write",
+    "buckets",
+    "generated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "rollup_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "workflow_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "rollup_kind": {
+      "type": "string",
+      "enum": [
+        "snapshot",
+        "interval_summary"
+      ]
+    },
+    "computed_from": {
+      "type": "string",
+      "const": "latest_record_state"
+    },
+    "window_start": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "window_end": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    },
+    "run_state": {
+      "type": "string",
+      "enum": [
+        "running",
+        "paused_needs_login",
+        "paused_needs_review",
+        "paused_policy",
+        "reconciling",
+        "completed",
+        "completed_with_exceptions",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "unreconciled_event_gaps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "freshness": {
+      "type": "object",
+      "required": [
+        "status",
+        "stale_after_seconds",
+        "evaluated_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "stale",
+            "unknown"
+          ]
+        },
+        "stale_after_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400
+        },
+        "evaluated_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "last_event_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        },
+        "last_worker_heartbeat_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        }
+      }
+    },
+    "total_discovered": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "by_state": {
+      "type": "object",
+      "required": [
+        "discovered",
+        "extracted",
+        "validated",
+        "ready",
+        "pre_submit_checked",
+        "submitted_unknown",
+        "verified_committed",
+        "duplicate_skipped",
+        "reconciliation_required",
+        "paused_manual",
+        "failed_nonretryable"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "discovered": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "extracted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "validated": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "ready": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "pre_submit_checked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "submitted_unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "verified_committed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "duplicate_skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "reconciliation_required": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "paused_manual": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "failed_nonretryable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      }
+    },
+    "paused_manual_with_unconfirmed_write": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000000
+    },
+    "buckets": {
+      "type": "object",
+      "required": [
+        "in_progress",
+        "verified_committed",
+        "duplicate_skipped",
+        "rejected",
+        "paused",
+        "uncertain",
+        "failed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "in_progress": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "verified_committed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "duplicate_skipped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "paused": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "uncertain": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "step_latency_p50_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "step_latency_p95_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "oldest_reconciliation_age_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000
+        },
+        "readback_verified_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "readback_attempt_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "model_json_valid_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "model_json_total_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "browser_restart_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        }
+      }
+    },
+    "host_evidence": {
+      "type": "object",
+      "required": [
+        "producer",
+        "contract",
+        "state",
+        "observed_at"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "producer": {
+          "type": "string",
+          "const": "omes"
+        },
+        "contract": {
+          "type": "string",
+          "const": "browser-worker-readiness"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "degraded",
+            "blocked",
+            "unsupported",
+            "unknown"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+        }
+      }
+    },
+    "generated_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "freshness": {
+          "required": [
+            "last_event_at",
+            "last_worker_heartbeat_at"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "fresh"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "freshness": {
+          "properties": {
+            "status": {
+              "enum": [
+                "stale",
+                "unknown"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

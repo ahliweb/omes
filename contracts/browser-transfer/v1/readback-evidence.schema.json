@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/browser-transfer/v1/readback-evidence.schema.json",
+  "title": "readback-evidence",
+  "description": "Independent destination read-back evidence for one submit attempt (#303). It is produced by navigating to a destination search or detail view, or an authorized API, separately from the submit path (independent_of_submit_path is the constant true). Only hashes and field identifiers are carried: a source fingerprint, a destination fingerprint and a destination record reference hash for linkage, never values. A success toast, an HTTP 2xx, a timeout, a crash or a model assertion is recorded in submit_signal and never counts as a match. verdict absent is an absence proof only when absence_search_complete is true.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "tenant_id",
+    "workflow_id",
+    "run_id",
+    "job_id",
+    "record_key_hash",
+    "attempt_number",
+    "method",
+    "independent_of_submit_path",
+    "submit_signal",
+    "destination_site_profile",
+    "mapping_ref",
+    "fingerprint_algorithm",
+    "source_fingerprint",
+    "field_results",
+    "verdict",
+    "absence_search_complete",
+    "worker_id",
+    "adapter_version",
+    "observed_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "workflow_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "job_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "record_key_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "attempt_number": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "destination_search",
+        "destination_detail_view",
+        "authorized_api"
+      ]
+    },
+    "independent_of_submit_path": {
+      "type": "boolean",
+      "const": true
+    },
+    "submit_signal": {
+      "type": "string",
+      "enum": [
+        "none",
+        "toast",
+        "http_2xx",
+        "timeout",
+        "crash",
+        "model_assertion"
+      ]
+    },
+    "destination_site_profile": {
+      "type": "object",
+      "required": [
+        "site_profile_id",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "site_profile_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "mapping_ref": {
+      "type": "object",
+      "required": [
+        "mapping_id",
+        "revision"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mapping_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "fingerprint_algorithm": {
+      "type": "string",
+      "const": "sha256-canonical-v1"
+    },
+    "source_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "destination_fingerprint": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "destination_record_ref_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "field_results": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": [
+          "field_id",
+          "comparison",
+          "result"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "field_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "comparison": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "case_insensitive",
+              "normalized_whitespace",
+              "numeric",
+              "date"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "match",
+              "mismatch",
+              "missing_destination",
+              "unreadable"
+            ]
+          }
+        }
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "enum": [
+        "match",
+        "mismatch",
+        "absent",
+        "ambiguous",
+        "unavailable"
+      ]
+    },
+    "absence_search_complete": {
+      "type": "boolean"
+    },
+    "worker_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "adapter_version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+    },
+    "evidence_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_./:-]{1,256}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "destination_fingerprint",
+        "destination_record_ref_hash"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "match",
+            "mismatch"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "verdict": {
+          "enum": [
+            "absent",
+            "ambiguous",
+            "unavailable"
+          ]
+        }
+      }
+    }
+  ]
+}

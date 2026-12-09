@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "rollup_id": "roll-fixture-001",
+  "tenant_id": "tenant-fixture",
+  "workflow_id": "wf-fixture",
+  "run_id": "run-fixture-001",
+  "job_id": "job-fixture-001",
+  "rollup_kind": "snapshot",
+  "computed_from": "latest_record_state",
+  "run_state": "running",
+  "unreconciled_event_gaps": 0,
+  "freshness": {
+    "status": "fresh",
+    "stale_after_seconds": 300,
+    "evaluated_at": "2026-12-09T02:00:00Z",
+    "last_event_at": "2026-12-09T01:59:30Z"
+  },
+  "total_discovered": 100,
+  "by_state": {
+    "discovered": 0,
+    "extracted": 20,
+    "validated": 0,
+    "ready": 8,
+    "pre_submit_checked": 0,
+    "submitted_unknown": 2,
+    "verified_committed": 61,
+    "duplicate_skipped": 4,
+    "reconciliation_required": 0,
+    "paused_manual": 3,
+    "failed_nonretryable": 2
+  },
+  "paused_manual_with_unconfirmed_write": 1,
+  "buckets": {
+    "in_progress": 28,
+    "verified_committed": 61,
+    "duplicate_skipped": 4,
+    "rejected": 1,
+    "paused": 2,
+    "uncertain": 3,
+    "failed": 1
+  },
+  "metrics": {
+    "step_latency_p50_ms": 420,
+    "step_latency_p95_ms": 1900,
+    "oldest_reconciliation_age_seconds": 340,
+    "readback_verified_count": 61,
+    "readback_attempt_count": 63,
+    "model_json_valid_count": 18,
+    "model_json_total_count": 19
+  },
+  "host_evidence": {
+    "producer": "omes",
+    "contract": "browser-worker-readiness",
+    "state": "degraded",
+    "observed_at": "2026-12-09T01:58:00Z"
+  },
+  "generated_at": "2026-12-09T02:00:00Z"
+}

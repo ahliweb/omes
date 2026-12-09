@@ -1,0 +1,37 @@
+{
+  "description": "Report totals disagree with the per-state counts.",
+  "kind": "transfer-export-report",
+  "base": "transfer-export-report/valid-with-exceptions.json",
+  "patch": {
+    "totals": {
+      "total_discovered": 101,
+      "by_state": {
+        "discovered": 0,
+        "extracted": 0,
+        "validated": 0,
+        "ready": 0,
+        "pre_submit_checked": 0,
+        "submitted_unknown": 0,
+        "verified_committed": 90,
+        "duplicate_skipped": 4,
+        "reconciliation_required": 2,
+        "paused_manual": 1,
+        "failed_nonretryable": 3
+      },
+      "paused_manual_with_unconfirmed_write": 0,
+      "buckets": {
+        "in_progress": 0,
+        "verified_committed": 90,
+        "duplicate_skipped": 4,
+        "rejected": 2,
+        "paused": 1,
+        "uncertain": 2,
+        "failed": 1
+      }
+    }
+  },
+  "expected_errors": [
+    "COUNTS_TOTAL_NOT_SUM_OF_STATES",
+    "COUNTS_TOTAL_NOT_SUM_OF_BUCKETS"
+  ]
+}

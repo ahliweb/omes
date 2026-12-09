@@ -1,0 +1,11 @@
+{
+  "description": "A report marked completed although records failed.",
+  "kind": "transfer-export-report",
+  "base": "transfer-export-report/valid-with-exceptions.json",
+  "patch": {
+    "run_state": "completed"
+  },
+  "expected_errors": [
+    "PARTIAL_FAILURE_SHOWN_AS_SUCCESS"
+  ]
+}

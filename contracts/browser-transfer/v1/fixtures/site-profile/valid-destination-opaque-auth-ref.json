@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0.0",
+  "site_profile_id": "site-destination-fixture",
+  "tenant_id": "tenant-fixture",
+  "revision": 2,
+  "supersedes_revision": 1,
+  "revision_state": "published",
+  "role": "destination",
+  "allowed_origins": [
+    "https://destination.example.test",
+    "https://admin.destination.example.test:8443"
+  ],
+  "capabilities": [
+    "write_records",
+    "readback_records"
+  ],
+  "data_class": "INTERNAL",
+  "owner_ref": "owner-fixture",
+  "auth_mode": "opaque_reference",
+  "auth_ref": "authref-fixture-001",
+  "created_at": "2026-12-08T01:05:00Z",
+  "created_by_ref": "user-ref-fixture",
+  "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+}

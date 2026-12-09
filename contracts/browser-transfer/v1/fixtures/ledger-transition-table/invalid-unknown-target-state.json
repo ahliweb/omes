@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.0.0",
+  "table_version": "1.0.0",
+  "latest_state_wins": true,
+  "total_equals_sum_of_states": true,
+  "blind_resubmit_after_unknown_forbidden": true,
+  "states": [
+    {
+      "state": "discovered",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "extracted",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "validated",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "ready",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "pre_submit_checked",
+      "terminal": false,
+      "rollup_bucket": "in_progress"
+    },
+    {
+      "state": "submitted_unknown",
+      "terminal": false,
+      "rollup_bucket": "uncertain"
+    },
+    {
+      "state": "verified_committed",
+      "terminal": true,
+      "rollup_bucket": "verified_committed"
+    },
+    {
+      "state": "duplicate_skipped",
+      "terminal": true,
+      "rollup_bucket": "duplicate_skipped"
+    },
+    {
+      "state": "reconciliation_required",
+      "terminal": false,
+      "rollup_bucket": "uncertain"
+    },
+    {
+      "state": "paused_manual",
+      "terminal": false,
+      "rollup_bucket": "paused"
+    },
+    {
+      "state": "failed_nonretryable",
+      "terminal": true,
+      "rollup_bucket": "failed"
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "t_discover",
+      "from": "none",
+      "to": "committed",
+      "guards": [
+        "lease_fencing_required"
+      ],
+      "retry": "none"
+    }
+  ],
+  "rollup": {
+    "ordering_field": "record_version",
+    "buckets": [
+      {
+        "bucket": "in_progress",
+        "states": [
+          "discovered",
+          "extracted",
+          "validated",
+          "ready",
+          "pre_submit_checked"
+        ]
+      },
+      {
+        "bucket": "verified_committed",
+        "states": [
+          "verified_committed"
+        ]
+      },
+      {
+        "bucket": "duplicate_skipped",
+        "states": [
+          "duplicate_skipped"
+        ]
+      },
+      {
+        "bucket": "paused",
+        "states": [
+          "paused_manual"
+        ]
+      },
+      {
+        "bucket": "uncertain",
+        "states": [
+          "submitted_unknown",
+          "reconciliation_required"
+        ]
+      },
+      {
+        "bucket": "failed",
+        "states": [
+          "failed_nonretryable"
+        ]
+      }
+    ],
+    "paused_from_unconfirmed_write_counts_as": "uncertain",
+    "rejected_carved_from": "failed",
+    "rejected_failure_classes": [
+      "nonretryable_input",
+      "policy_denied"
+    ]
+  }
+}

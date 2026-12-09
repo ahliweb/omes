@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "template_id": "template-fixture",
+  "tenant_id": "tenant-fixture",
+  "revision": 1,
+  "revision_state": "published",
+  "source_site_profile": {
+    "site_profile_id": "site-source-fixture",
+    "revision": 1,
+    "content_hash": "b08b265d640b7ccf5c6afdcec8fae7866f2ee9452922bd2d4b7f8e96da8e6cf1"
+  },
+  "destination_site_profile": {
+    "site_profile_id": "site-destination-fixture",
+    "revision": 2,
+    "content_hash": "963a084d95f209f994f720b4f68072282da6f0a7654cd9f6759164bf6509415b"
+  },
+  "mapping_ref": {
+    "mapping_id": "mapping-fixture",
+    "revision": 1,
+    "content_hash": "b599fca4b4e358f784418ec889023015e21210e5382316ee57a3bbf6af5d2054"
+  },
+  "execution_mode": "deterministic",
+  "data_class": "CONFIDENTIAL",
+  "allowed_actions": [
+    "navigate_registered",
+    "read_table_page",
+    "get_field_value",
+    "fill_registered_field",
+    "click_registered_action",
+    "wait_for_condition",
+    "verify_destination_record",
+    "pause_for_human"
+  ],
+  "permitted_field_ids": [
+    "customer_code",
+    "customer_name",
+    "joined_on"
+  ],
+  "registered_locator_ids": [
+    "src.customer_code",
+    "src.customer_name",
+    "src.joined_on",
+    "dst.customer_code",
+    "dst.customer_name",
+    "dst.joined_on"
+  ],
+  "max_records": 100,
+  "write_requires_approval": false,
+  "readback_required": true,
+  "uncertain_write_policy": "reconcile_before_retry",
+  "run_window": {
+    "not_before": "2026-12-09T01:00:00Z",
+    "not_after": "2026-12-09T13:00:00Z"
+  },
+  "created_at": "2026-12-08T04:00:00Z",
+  "created_by_ref": "user-ref-fixture",
+  "content_hash": "31c8dbba83bd6c1392fae25f6f8e99de80c14d5de569f16d1089badb24686fed"
+}
