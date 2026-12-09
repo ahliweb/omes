@@ -46,6 +46,7 @@ architecture and state model."
 | [0032](0032-multi-agent-control-patterns-boundary.md) | Multi-agent control patterns adopted without a second agent runtime | Accepted |
 | [0033](0033-browser-data-transfer-ownership-and-playwright-boundary.md) | Delegated AI browser transfer with constrained Playwright and existing AWCMS Control Center | Proposed |
 | [0034](0034-local-ci-as-the-per-pr-check.md) | Local CI as the per-PR check; GitHub Actions manual-only | Accepted |
+| [0035](0035-consented-voice-cloning-via-hermes-command-provider.md) | Consented local voice cloning is delivered through the Hermes command TTS provider and an OMES allowlisted wrapper | Proposed |
 | [0036](0036-omes-web-separated-repositories-versioned-integration.md) | OMES and OMES-Web remain separate with versioned integrations and canonical Control Center ownership | Proposed |
 | [0037](0037-security-intelligence-zero-database-access-boundary.md) | Linux security intelligence is opt-in, metadata-only and cannot reach database content | Proposed |
 
@@ -138,9 +139,16 @@ ADR 0037 was authored on 2026-12-08 as part of issue
 [#376](https://github.com/ahliweb/omes/issues/376), under epic
 [#375](https://github.com/ahliweb/omes/issues/375), "docs(security-intelligence):
 ADR, threat model and capability ownership for zero-database-access Linux
-security monitoring." Number 0035 stays reserved for voice cloning
-([#335](https://github.com/ahliweb/omes/issues/335)). It is **Proposed**:
-accepting it is the owner's Gate 9 decision.
+security monitoring." Number 0035 was held for voice cloning
+([#335](https://github.com/ahliweb/omes/issues/335)) and is now used by it (see below).
+ADR 0037 is **Proposed**: accepting it is the owner's Gate 9 decision.
+
+ADR 0035 was authored on 2026-12-09 as part of issue
+[#335](https://github.com/ahliweb/omes/issues/335), under epic
+[#332](https://github.com/ahliweb/omes/issues/332), "docs(voice-clone): ADR-0035,
+PRD, threat model and DPIA for consented voice cloning and cloned-voice TTS." It
+is **Proposed**: accepting it is the maintainer's decision, and the companion DPIA
+draft stays pending acceptance by the data controller and data protection officer.
 
 ## Conventions
 

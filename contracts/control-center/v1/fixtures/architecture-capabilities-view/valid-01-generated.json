@@ -541,6 +541,16 @@
       "upstream_project": "ahliweb/omes"
     },
     {
+      "authority": "omes",
+      "execution_semantics": "deterministic",
+      "id": "omes.voice.consented_profile_wrapper",
+      "implementation_status": "staged",
+      "name": "Consented local voice-profile host module and allowlisted synthesis wrapper for the Hermes command TTS provider (proposed)",
+      "omes_module": null,
+      "plane": "host_control",
+      "upstream_project": "ahliweb/omes"
+    },
+    {
       "authority": "platform",
       "execution_semantics": "deterministic",
       "id": "platform.host.infrastructure",

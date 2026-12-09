@@ -1614,6 +1614,18 @@ Unknown, stale, unsupported or blocked is never reported healthy.
 
 Threats for this boundary are `SI-01`..`SI-14` in [docs/threat-model.md §5.z3](threat-model.md#5z3-linux-security-intelligence-threat-delta-issue-376-adr-0037); standards references are alignment only and no compliance or certification is claimed ([ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md)).
 
+## 21. Consented voice cloning boundary (proposed, epic #332)
+
+> **Status: proposed. Not implemented yet (tracked in #336-#342).** No voice contract, module, wrapper or profile store exists in this repository. This section records the boundary proposed by [ADR-0035](adr/0035-consented-voice-cloning-via-hermes-command-provider.md) (status Proposed); the DPIA draft is pending acceptance by the data controller and data protection officer. Details, the `REQ-*` requirements and the voice-specific threat model are in [voice-clone-integration.md](voice-clone-integration.md).
+
+| Concern | Plane | Authority | Status |
+|---|---|---|---|
+| TTS provider selection, runtime, audio delivery to channels, Hermes audio cache | Agent runtime | Hermes | Delegated upstream; command provider read at `v2026.9.24`, not live-verified ([evidence](hermes-tts-command-provider-evidence.md)) |
+| Pinned engine module, provenance, egress-denied posture, profile and consent-evidence store, allowlisted synthesis wrapper, retention, revocation, erasure | Host control | OMES | Not implemented yet (tracked in #336, #337, #338, #339, #341) |
+| Consent registry for customer-facing use | Business and governance | AWCMS, later and optional | Not implemented yet (no issue yet) |
+
+OMES is not an interception point for Hermes tool calls: the wrapper enforces its own allowlist, consent state and bounds. `RESTRICTED` voice data is never sent to a cloud model (ADR-0029).
+
 <!-- OMES-MERMAID: docs/architecture.md -->
 
 
