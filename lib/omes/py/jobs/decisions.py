@@ -26,14 +26,23 @@ Producer (OMES-owned decisions only, deciding_authority `omes`):
 The `AI_EGRESS_*` namespace is reserved for egress decisions and is never
 used here.
 
-Consumer (`evaluate`): composes the OMES decisions with decisions passed in
-process (for example a fake provider in tests; AWCMS and Hermes emission is
-Not implemented yet, tracked in #358). Any deny or unavailable wins, stale
+Consumer (`evaluate`): composes the OMES decisions with external decisions:
+those passed in process (for example a fake provider in tests) and those the
+request itself carries in its optional `policy_decisions` array
+(`carried_decisions`, contracts/control-center/v1/operation-request.schema.json).
+AWCMS and Hermes emission is Not implemented yet, tracked in #358. Any deny or unavailable wins, stale
 or non-live evidence is unavailable, a missing required authority is
 unavailable, and mixed tenant, correlation or action across decisions makes
 composition fail, which this module reports as unavailable (fail closed).
 An external decision claiming authority `omes` is rejected: OMES emits only
 its own decisions.
+
+Run-time re-check (`recheck`, called by `jobs/runner.py` before a job
+executes): the external decisions are stored with the job (bounded, closed
+fields only) and recomposed with the current clock, so a decision that
+expired or became unavailable between submit and run stops the job (fail
+closed). A record with no external decisions and no required authority beyond
+`omes` is not re-checked, which keeps its behaviour unchanged.
 
 The caller (`store.submit`) turns a `deny` or `unavailable` result into an
 exception; `allow` and `approval_required` both let the job be queued
@@ -60,6 +69,9 @@ SCHEMA_VERSION = "1.0.0"
 AUTHORITY = "omes"
 REQUIRED_AUTHORITIES = (AUTHORITY,)
 EVIDENCE_VERSION = "omes-jobs-1"
+# Upper bound of the request's `policy_decisions` array; equals the schema's
+# maxItems (a test keeps them in step).
+MAX_CARRIED_DECISIONS = 16
 
 POLICY_ALLOWLIST = "omes.jobs.allowlist"
 POLICY_TENANT_SCOPE = "omes.jobs.tenant_scope"
@@ -87,6 +99,7 @@ _EVIDENCE_FIELDS = (
     "approval_refs",
     "missing_authorities",
     "required_authorities",
+    "expires_at",
     "evaluated_at",
 )
 
@@ -100,6 +113,23 @@ def decision_correlation_id(correlation_id: str) -> str:
     if len(correlation_id) < 8:
         return f"corr:{correlation_id}"
     return correlation_id
+
+
+def carried_decisions(request: dict[str, Any]) -> list[Any] | None:
+    """The external decisions a request carries in `policy_decisions`.
+
+    Returns [] when the request has none (the field is optional and its
+    absence means OMES-only composition), the list when it is a list of at
+    most MAX_CARRIED_DECISIONS items, and None when the field is present but
+    is not such a list (the caller fails closed). The items are NOT validated
+    here: `evaluate` hands them to the composer, which validates each against
+    the envelope schema and rejects mixed tenant, correlation or action."""
+    if "policy_decisions" not in request:
+        return []
+    carried = request["policy_decisions"]
+    if not isinstance(carried, list) or len(carried) > MAX_CARRIED_DECISIONS:
+        return None
+    return list(carried)
 
 
 def _digest(*parts: str) -> str:
@@ -252,15 +282,60 @@ def evaluate(
     return composed
 
 
-def evidence_for_record(composed: dict[str, Any], envelopes: list[dict[str, Any]]) -> dict[str, Any]:
+def evidence_for_record(
+    composed: dict[str, Any],
+    envelopes: list[dict[str, Any]],
+    external: Iterable[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Bounded evidence for the job record: the composed result's closed
-    fields and the OMES-produced envelopes. No free text, no secrets, no
-    external envelope bodies (their ids are in `contributing_decision_ids`).
+    fields and the OMES-produced envelopes. No free text and no secrets: the
+    external envelopes were validated by the composer (closed schema,
+    identifiers and enums only) and are stored, only when there are any, so
+    that `recheck` can recompose them at run time. A record without external
+    decisions keeps exactly the two keys it had before #358's request field.
     """
-    return {
+    evidence: dict[str, Any] = {
         "composed": {key: composed.get(key) for key in _EVIDENCE_FIELDS},
         "omes_decisions": envelopes,
     }
+    external_list = list(external or [])
+    if external_list:
+        evidence["external_decisions"] = external_list
+    return evidence
+
+
+def recheck(policy: Any, *, now: datetime.datetime) -> dict[str, Any] | None:
+    """Run-time re-check of the evidence `evidence_for_record` stored.
+
+    Returns None when there is nothing to re-check: the record has no
+    `policy` evidence (it predates #358), or it holds no external decision
+    and requires no authority beyond `omes` (OMES's own facts were decided at
+    submit and are unchanged; behaviour stays as before). Otherwise it
+    recomposes the stored OMES and external envelopes with the current
+    `now` through `evaluate` and returns the composed result, so a decision
+    that expired in the meantime is `unavailable` (DECISION_EXPIRED). A
+    `policy` value that is present but malformed is `unavailable`
+    (POLICY_DECISION_INVALID): fail closed, never allow. This function
+    creates no approval and reads nothing but its arguments."""
+    if policy is None:
+        return None
+    if not isinstance(policy, dict):
+        return _unavailable(REASON_POLICY_DECISION_INVALID, ["policy evidence is not an object"])
+    composed = policy.get("composed")
+    omes = policy.get("omes_decisions")
+    external = policy.get("external_decisions", [])
+    required = composed.get("required_authorities") if isinstance(composed, dict) else None
+    if (
+        not isinstance(omes, list)
+        or not omes
+        or not isinstance(external, list)
+        or not isinstance(required, list)
+        or not all(isinstance(item, str) for item in required)
+    ):
+        return _unavailable(REASON_POLICY_DECISION_INVALID, ["policy evidence is malformed"])
+    if not external and set(required) <= set(REQUIRED_AUTHORITIES):
+        return None
+    return evaluate(omes, external, required_authorities=required, now=now)
 
 
 def audit_detail(composed: dict[str, Any]) -> dict[str, Any]:

@@ -215,6 +215,25 @@ two contracts this repository adds for it:
   — real cross-tenant authorization is AWCMS's row-level-security
   responsibility (§1), this is only the schema-level backstop that a
   smuggled second tenant identifier cannot ride along silently.
+  The optional, additive **`policy_decisions`** array (issue #358, at most 16
+  items) carries policy-decision envelopes that external authorities (for
+  example AWCMS) already made about this request. Each item mirrors
+  `contracts/observability/v1/policy-decision.schema.json` as a closed object
+  (a test keeps the two in step), with `deciding_authority` limited to the
+  external authorities (a decision claiming `omes` is rejected by the schema:
+  OMES emits only its own), no free-text or command field and no operation
+  added. The rules a schema cannot express are enforced by OMES in code, at
+  `store.submit` and again at `omes job run`: the decision's `tenant_id`,
+  `correlation_id` (the request's, prefixed `corr:` when shorter than the
+  envelope's 8-character minimum) and `requested_action` must equal the
+  request's, evidence must be live and unexpired, and every authority OMES
+  requires must have contributed; a violation fails closed (see
+  [docs/jobs.md section 4.1](jobs.md#41-policy-decision-envelopes-issue-358)).
+  A decision here never grants an approval. The pull worker does not accept the
+  field yet: `worker-poll.response` (`job`) is unchanged, so a job that carries
+  it is rejected there instead of having the decision silently dropped. Not
+  implemented yet (tracked in #358): forwarding the field through the worker
+  result flow.
 - **`deployment-view.schema.json`** — the read shape behind issue #91's
   "show desired state separately from observed state, including last
   reconciliation and error evidence" acceptance criterion. `desired_state`

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contracts/control-center/v1/operation-request.schema.json",
   "title": "operation-request",
-  "description": "The Control Center-facing shape of a safe operation request (issue #91), carrying the RBAC/ABAC permission decision that AWCMS made BEFORE the request reaches OMES. `operation` is a closed enum limited to the read/lifecycle operations issue #91 exposes to tenant-scoped screens (status, health_resources, preflight, start, stop, restart, update, backup, rollback; `health_resources` is the read-only capacity snapshot of issue #404 and produces a health-resources.snapshot document) - a subset of `deployment.request`'s broader operation enum (which also allows `install`/`configure`/`restore` for direct job-runner use). additionalProperties=false everywhere means neither a free-form command nor a smuggled second tenant scope can ride along with this request.",
+  "description": "The Control Center-facing shape of a safe operation request (issue #91), carrying the RBAC/ABAC permission decision that AWCMS made BEFORE the request reaches OMES. `operation` is a closed enum limited to the read/lifecycle operations issue #91 exposes to tenant-scoped screens (status, health_resources, preflight, start, stop, restart, update, backup, rollback; `health_resources` is the read-only capacity snapshot of issue #404 and produces a health-resources.snapshot document) - a subset of `deployment.request`'s broader operation enum (which also allows `install`/`configure`/`restore` for direct job-runner use). additionalProperties=false everywhere means neither a free-form command nor a smuggled second tenant scope can ride along with this request. The optional, additive `policy_decisions` array (issue #358) carries policy-decision envelopes that external authorities already made about this request; it is identifiers, closed enums and reason codes only, never a command, and it adds no operation.",
   "type": "object",
   "required": [
     "tenant_id",
@@ -117,6 +117,236 @@
       "type": "string",
       "description": "Optional W3C Trace Context span-id: 16 lowercase hex, not all zeros.",
       "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+    },
+    "policy_decisions": {
+      "type": "array",
+      "description": "Optional, additive (issue #358). Policy-decision envelopes that external authorities (for example AWCMS) already made about THIS request. OMES records and composes them with its own decisions through the existing pure composer (deny > unavailable > approval_required > allow); it does not evaluate any policy body and a decision here never grants an approval. Absent means OMES-only composition (unchanged behaviour). Bounded to 16 items.",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "decision_id",
+          "tenant_id",
+          "correlation_id",
+          "actor",
+          "resource",
+          "requested_action",
+          "deciding_authority",
+          "decision",
+          "policy_id",
+          "reason_code",
+          "evidence",
+          "classification",
+          "redaction_state"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "description": "Contract version. Only major version 1 exists; a consumer MUST fail closed on any other major version.",
+            "enum": [
+              "1.0.0"
+            ]
+          },
+          "decision_id": {
+            "type": "string",
+            "description": "Producer-unique decision identifier; the deduplication key. Reusing a decision_id with different content is rejected by the composer.",
+            "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+          },
+          "tenant_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "correlation_id": {
+            "type": "string",
+            "description": "Same identifier space as the correlation envelope (contracts/observability/v1/correlation-envelope.schema.json).",
+            "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+          },
+          "actor": {
+            "type": "object",
+            "description": "Who asked. Identifier only.",
+            "required": [
+              "type",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "service",
+                  "agent"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+              }
+            }
+          },
+          "resource": {
+            "type": "object",
+            "description": "What the action targets. Kind and identifier only.",
+            "required": [
+              "kind",
+              "id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+              }
+            }
+          },
+          "requested_action": {
+            "type": "string",
+            "description": "Allowlisted operation or capability NAME only (never a command line or free text).",
+            "pattern": "^[a-z][a-z0-9_.:-]{0,63}$"
+          },
+          "deciding_authority": {
+            "type": "string",
+            "description": "Which EXTERNAL authority made this decision (the envelope's authority enum without `omes`). A decision claiming `omes` is rejected by this contract: OMES composes decisions, it does not accept them on its own behalf.",
+            "enum": [
+              "hermes",
+              "omarchy",
+              "awcms",
+              "graphify",
+              "provider",
+              "platform",
+              "external"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "description": "Closed vocabulary. `unavailable` means the authority could not decide (or its evidence cannot be trusted); it is never treated as allow.",
+            "enum": [
+              "allow",
+              "deny",
+              "approval_required",
+              "unavailable"
+            ]
+          },
+          "policy_id": {
+            "type": "string",
+            "description": "Identifier of the authority's policy that produced the decision (a name, not the policy body).",
+            "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+          },
+          "reason_code": {
+            "type": "string",
+            "description": "Stable machine-readable reason code, upper snake case. There is deliberately no free-text reason field. The `AI_EGRESS_` prefix is RESERVED for the codes of lib/omes/py/privacy/egress_policy.py (REASON_CODES, issue #214): a code in that namespace MUST be one of the listed values (reused, never duplicated or invented), and any other code MUST NOT start with `AI_EGRESS_`. Codes outside that namespace are an open set owned by the deciding authority (AWCMS, OMES, Hermes, infrastructure, providers) and are not enumerated here (issue #358 decision, docs/multi-agent-control-patterns.md section 4b). The composer's own codes (EVIDENCE_NOT_LIVE, DECISION_EXPIRED, AUTHORITY_DECISION_MISSING, NO_DECISIONS) appear only in a composed result.",
+            "anyOf": [
+              {
+                "enum": [
+                  "AI_EGRESS_ALLOW_LOCAL_ONLY",
+                  "AI_EGRESS_ALLOW_PRIVATE_ENDPOINT_APPROVED",
+                  "AI_EGRESS_ALLOW_CLOUD_SANITIZED_APPROVED",
+                  "AI_EGRESS_ALLOW_PUBLIC_CLOUD_POLICY",
+                  "AI_EGRESS_APPROVAL_REQUIRED_CONFIDENTIAL_PRIVATE_ENDPOINT",
+                  "AI_EGRESS_APPROVAL_REQUIRED_CONFIDENTIAL_CLOUD_SANITIZED",
+                  "AI_EGRESS_APPROVAL_REQUIRED_RESTRICTED_PRIVATE_ENDPOINT",
+                  "AI_EGRESS_DENY_UNKNOWN_POLICY_VERSION",
+                  "AI_EGRESS_DENY_UNKNOWN_CLASSIFICATION",
+                  "AI_EGRESS_DENY_UNKNOWN_DESTINATION",
+                  "AI_EGRESS_DENY_UNKNOWN_PROVIDER_POSTURE",
+                  "AI_EGRESS_DENY_DESTINATION_EXPLICITLY_DENIED",
+                  "AI_EGRESS_DENY_AUTHENTICATION_MATERIAL",
+                  "AI_EGRESS_DENY_RESTRICTED_CLOUD_SANITIZED",
+                  "AI_EGRESS_DENY_RESTRICTED_PROVIDER_NOT_APPROVED",
+                  "AI_EGRESS_DENY_PROVIDER_NOT_APPROVED",
+                  "AI_EGRESS_DENY_MISSING_SANITIZATION_EVIDENCE",
+                  "AI_EGRESS_DENY_MISSING_PROVIDER_ASSURANCE",
+                  "AI_EGRESS_DENY_PROVIDER_ASSURANCE_INCOMPLETE",
+                  "AI_EGRESS_DENY_PROVIDER_ASSURANCE_MISMATCH"
+                ]
+              },
+              {
+                "pattern": "^(?!AI_EGRESS_)[A-Z][A-Z0-9_]{2,63}$"
+              }
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "description": "What the decision was based on, as freshness metadata only. Anything other than `live` is treated as `unavailable` by the composer.",
+            "required": [
+              "version",
+              "observed_at",
+              "freshness"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "type": "string",
+                "description": "Version or revision label of the policy/evidence snapshot.",
+                "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+              },
+              "observed_at": {
+                "type": "string",
+                "description": "When the authority observed the evidence (UTC, RFC 3339, `Z` suffix).",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+              },
+              "freshness": {
+                "type": "string",
+                "description": "Producer's statement about the evidence. Missing or unverifiable evidence is `unknown`, never `live`.",
+                "enum": [
+                  "live",
+                  "stale",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "approval_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque reference to an EXISTING approval held by its owning authority (for example an AWCMS approval record locator). Never an approval object, and never evidence that approval was granted.",
+            "pattern": "^[A-Za-z0-9_.:/#-]{1,256}$"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "After this instant the decision is no longer valid (UTC, RFC 3339, `Z` suffix). Null means the authority set no expiry.",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+          },
+          "classification": {
+            "type": "string",
+            "description": "Data classification of the envelope per ADR-0029 / docs/ai-data-privacy-and-model-security.md section 4. Required; there is no default.",
+            "enum": [
+              "PUBLIC",
+              "INTERNAL",
+              "CONFIDENTIAL",
+              "RESTRICTED"
+            ]
+          },
+          "redaction_state": {
+            "type": "string",
+            "description": "none_required: carries only identifiers and enums; redacted: a sensitive value was removed before emission; withheld: the producer deliberately omitted detail.",
+            "enum": [
+              "none_required",
+              "redacted",
+              "withheld"
+            ]
+          }
+        },
+        "description": "One policy-decision envelope recorded by an EXTERNAL authority about this request: the same fields as contracts/observability/v1/policy-decision.schema.json (duplicated here, not $ref'd, because lib/omes/py/jobs/schema.py has no $ref support; a test keeps the two in step), except that `deciding_authority` excludes `omes` because OMES emits only its own decisions. The cross-field rules this subset cannot express (the decision's tenant_id, correlation_id and requested_action must equal the request's, evidence must be live and unexpired, every required authority must have contributed) are enforced by OMES in code at `omes job submit` and again at `omes job run`; a violation fails closed."
+      }
     }
   }
 }

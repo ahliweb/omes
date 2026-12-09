@@ -104,6 +104,12 @@ forever: `omes job reconcile` (§7.1) moves it to a terminal state using only
 the transitions `running -> succeeded | failed | rolled_back`. No new state
 exists.
 
+`failed` is also reached without running when the run-time policy re-check
+(section 4.1) refuses the job: error code `policy_denied` or
+`policy_unavailable`, not retryable, no `run_started`. This adds no entry to the
+transition table; it is the one controlled exit from `queued`, `approved` or a
+retryable `failed` before any execution.
+
 `omes job cancel` on a `running` job (issue #395, §7.2) is the one path to
 `running -> cancelled`. It records the intent, stops only the recorded
 executor and reports `cancelled` only after read-back proves it stopped;
@@ -160,25 +166,68 @@ decisions and are never used.
 
 Consumption: `submit(..., external_decisions=[...], required_authorities=(...))`
 accepts decisions about the same tenant, correlation id and operation (for
-example from a fake provider in tests). Any `deny` wins. `unavailable`, stale
-or non-live evidence, a missing required authority, an invalid decision and a
-mixed tenant, correlation or action all fail closed (`PolicyUnavailableError`
-or `PolicyDeniedError`; nothing is written). An external decision claiming
-authority `omes` is rejected. `allow` and `approval_required` queue the job
+example from a fake provider in tests), and so does the request itself: its
+optional `policy_decisions` array (contract `operation-request.schema.json`,
+at most 16 envelopes, `deciding_authority` never `omes`) is merged with the
+in-process list before composition. Any `deny` wins. `unavailable`, stale or
+non-live evidence, an expired decision, a missing required authority, an
+invalid or unknown-shaped decision, a decision for another tenant,
+correlation or action, and a `policy_decisions` value that is not a list or
+has more than 16 items, all fail closed (`PolicyUnavailableError` with
+`POLICY_DECISION_INVALID`, `EVIDENCE_NOT_LIVE`, `DECISION_EXPIRED` or
+`AUTHORITY_DECISION_MISSING`, or `PolicyDeniedError`; nothing is written). An
+external decision claiming authority `omes` is rejected
+(`EXTERNAL_DECISION_CLAIMS_OMES_AUTHORITY`). A malformed `policy_decisions`
+value never masks a deny: OMES's own tenant, tenant-scope and allowlist
+errors keep their precedence. `allow` and `approval_required` queue the job
 exactly as before; OMES's own denials still raise `TenantNotConfiguredError`,
 `CrossTenantError` or `ValidationFailedError` (tenant messages unchanged). The
 envelope `correlation_id` is the request's, prefixed `corr:` when shorter than
-the envelope's 8-character minimum.
+the envelope's 8-character minimum, so an external emitter must use that same
+value. Decisions carry no authority of their own: an external `allow` can
+never override an OMES deny, and a decision never grants an approval.
 
 Evidence: a new job record has a bounded `policy` object (the composed
-result's closed fields and the three OMES envelopes) and the `submitted`
-audit line carries `detail.policy` (decision, reason code, policy id,
-approval refs). No free text and no secrets.
+result's closed fields, including the earliest `expires_at`, and the three
+OMES envelopes) and the `submitted` audit line carries `detail.policy`
+(decision, reason code, policy id, approval refs). When external decisions
+took part, `policy.external_decisions` holds those envelopes (validated by the
+composer: identifiers and enums only, no free text, no secrets) so that they
+can be re-checked at run time; a job without external decisions keeps exactly
+the two keys `composed` and `omes_decisions`.
 
-Not implemented yet (tracked in #358): AWCMS and Hermes emitting the
-envelope, a field in `deployment.request.schema.json` that carries an
-external decision (it needs schema, fixtures and docs together), a re-check
-at `omes job run` time, and Mission Control reading the composed result.
+Run-time re-check: `omes job run` (`runner.run`) recomposes the stored OMES
+and external envelopes with the current clock through the same composer
+(`decisions.recheck`) after the state and approval checks of section 4 and
+before it changes the job's state or starts anything. A result of `deny` or
+`unavailable` (for example a decision that expired between submit and run,
+`DECISION_EXPIRED`) ends the job as `failed` with a non-retryable error
+`policy_denied` or `policy_unavailable`, whose message names only the closed
+reason code, and records `evidence.policy_recheck` and a `failed` audit line
+with `detail.policy`. Nothing executes: no `run_started` event, no executor
+identity, no attempt is counted, and the stored decisions cannot change on a
+retry, so the job is not retryable (and its idempotency key replays the failed
+record); submit a new request with fresh decisions. If the recomposed result is
+`approval_required` and the job is still `queued` (it would otherwise be
+auto-approved), `run` raises `ApprovalRequiredError`: an external authority
+requires an approval, and the operator's `omes job approve` is the existing
+step that provides it. A record with no external decision and no required
+authority beyond `omes`, and a record without `policy` evidence (written
+before #358), are not re-checked: behaviour is unchanged. A `policy` value that
+is present but malformed is `unavailable` (fail closed). The re-check reads
+only the stored evidence and the clock; it does not re-derive the allowlist,
+tenant scope or approval facts that were decided at submit.
+
+Not implemented yet (tracked in #358): AWCMS and Hermes emitting the envelope;
+the `policy_decisions` field in `deployment.request.schema.json` (so
+`omes job submit --file` rejects it at schema validation) and in the
+`worker-poll.response` `job` copy, together with forwarding it through the pull
+worker (`worker.py` builds the local request from named fields, so the field
+must be forwarded there when it is accepted; until then a job that carries it
+is rejected at the worker instead of having the decision dropped); a
+configuration source for the authorities OMES requires (today only the
+`required_authorities` argument of `store.submit`, default `omes`); and
+Mission Control reading the composed result.
 
 ## 5. Operation → command table
 
