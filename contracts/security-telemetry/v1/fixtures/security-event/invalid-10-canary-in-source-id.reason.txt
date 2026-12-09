@@ -1,0 +1,1 @@
+$.source_id: 'CANARY-NOT-A-SECRET' does not match pattern

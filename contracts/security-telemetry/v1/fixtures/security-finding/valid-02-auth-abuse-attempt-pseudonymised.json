@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "security_finding",
+  "event_id": "fnd-20261209-0002",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "omes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "live",
+  "classification": "CONFIDENTIAL",
+  "redaction_state": "none_required",
+  "domain": "auth",
+  "finding_class": "ATTEMPT",
+  "rule_id": "auth.ssh_failure_burst",
+  "detector": {
+    "kind": "omes_rule",
+    "detector_id": "omes.rules.network",
+    "detector_version": "1.0.0"
+  },
+  "severity": "high",
+  "confidence": "high",
+  "disposition": "new",
+  "status": "active",
+  "evidence_refs": [
+    {
+      "event_id": "evt-20261209-0001",
+      "tenant_id": "tenant-a",
+      "host_id": "host-a"
+    }
+  ],
+  "evidence_window": {
+    "first_source_timestamp": "2026-12-09T03:00:00Z",
+    "last_source_timestamp": "2026-12-09T03:00:05Z"
+  },
+  "source": {
+    "kind": "pseudonym",
+    "scheme": "keyed_hash_v1",
+    "pseudonym_id": "0123456789abcdef0123456789abcdef",
+    "key_epoch": 3,
+    "network_class": "public"
+  },
+  "distinct_source_count": 1,
+  "technique_tags": [
+    "T1110",
+    "T1110.001"
+  ]
+}

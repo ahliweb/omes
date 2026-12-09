@@ -1,0 +1,1 @@
+$.rationale_codes[0]: 'CANARY-NOT-A-SECRET' is not one of

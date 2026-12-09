@@ -990,7 +990,8 @@
       "evidence_urls": [
         "https://github.com/ahliweb/omes/blob/main/docs/adr/0037-security-intelligence-zero-database-access-boundary.md",
         "https://github.com/ahliweb/omes/issues/377",
-        "https://github.com/ahliweb/omes/blob/main/contracts/observability/v1/correlation-envelope.schema.json"
+        "https://github.com/ahliweb/omes/blob/main/contracts/observability/v1/correlation-envelope.schema.json",
+        "https://github.com/ahliweb/omes/blob/main/contracts/security-telemetry/v1/README.md"
       ]
     },
     {

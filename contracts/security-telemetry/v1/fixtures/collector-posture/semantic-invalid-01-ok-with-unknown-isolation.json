@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "collector_posture",
+  "event_id": "pst-20261209-0001",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "omes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "collected_at": "2026-12-09T03:00:05Z",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "live",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "collector_state": "running",
+  "policy_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "policy_expires_at": "2026-12-16T03:00:00Z",
+  "scope_grant": {
+    "state": "authorized",
+    "scope_expires_at": "2026-12-16T03:00:00Z"
+  },
+  "sources": [
+    {
+      "source_id": "host.listeners",
+      "source_class": "host_posture",
+      "state": "supported",
+      "unsupported_reason": "none",
+      "last_collected_at": "2026-12-09T03:00:05Z"
+    }
+  ],
+  "isolation": {
+    "runs_as_non_root": "yes",
+    "database_client_reachable": "denied",
+    "database_route_reachable": "unknown",
+    "database_file_readable": "denied",
+    "container_runtime_socket_reachable": "denied"
+  },
+  "status": "ok"
+}

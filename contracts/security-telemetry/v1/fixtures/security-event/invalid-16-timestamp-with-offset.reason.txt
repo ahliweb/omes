@@ -1,0 +1,1 @@
+$.observed_at: '2026-12-09T10:00:10+07:00' does not match pattern

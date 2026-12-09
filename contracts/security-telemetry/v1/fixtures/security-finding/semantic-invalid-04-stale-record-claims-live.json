@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "security_finding",
+  "event_id": "fnd-20261209-0001",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "omes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-11-01T03:00:10Z",
+  "source_timestamp": "2026-11-01T03:00:00Z",
+  "freshness": "live",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "domain": "network",
+  "finding_class": "INDICATOR",
+  "rule_id": "network.public_admin_listener",
+  "detector": {
+    "kind": "omes_rule",
+    "detector_id": "omes.rules.network",
+    "detector_version": "1.0.0"
+  },
+  "severity": "medium",
+  "confidence": "medium",
+  "disposition": "new",
+  "status": "active",
+  "evidence_refs": [
+    {
+      "event_id": "evt-20261209-0001",
+      "tenant_id": "tenant-a",
+      "host_id": "host-a"
+    }
+  ],
+  "evidence_window": {
+    "first_source_timestamp": "2026-11-01T03:00:00Z",
+    "last_source_timestamp": "2026-11-01T03:00:01Z"
+  },
+  "source": {
+    "kind": "none",
+    "scheme": "none",
+    "pseudonym_id": null,
+    "key_epoch": null,
+    "network_class": "not_applicable"
+  },
+  "distinct_source_count": "unknown"
+}

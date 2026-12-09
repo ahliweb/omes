@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "recommendation",
+  "event_id": "rec-20261209-0001",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "hermes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "live",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "advisory_only": true,
+  "requires_human_approval": true,
+  "status": "ADVISORY",
+  "produced_by": {
+    "kind": "hermes_analyst",
+    "profile_id": "security.analyst",
+    "model_assisted": "yes"
+  },
+  "action_category": "review_exposure",
+  "rationale_codes": [
+    "listener_public",
+    "listener_admin_class"
+  ],
+  "confidence": "medium",
+  "uncertainty": "medium",
+  "finding_refs": [
+    {
+      "event_id": "fnd-20261209-0001",
+      "tenant_id": "tenant-a",
+      "host_id": "host-b"
+    }
+  ],
+  "citations": [
+    {
+      "reference_id": "ref-20261209-0001",
+      "locator": "section/ssh-hardening"
+    }
+  ],
+  "detection_provenance": {
+    "rule_id": "network.public_admin_listener",
+    "detector_version": "1.0.0"
+  }
+}

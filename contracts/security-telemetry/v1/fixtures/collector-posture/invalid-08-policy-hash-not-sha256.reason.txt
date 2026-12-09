@@ -1,0 +1,1 @@
+$.policy_hash: 'not-a-hash' does not match pattern

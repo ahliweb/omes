@@ -1,0 +1,880 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/security-telemetry/v1/security-event.schema.json",
+  "title": "security-event",
+  "description": "One sanitised security observation (issue #377, ADR-0037 rule 4 and 5a). Host posture, application-access and external-alert observations are separate source classes with separate trust. Timestamps are UTC (`Z`) RFC 3339 strings because `format` is not in the validator subset. Contract for a PROPOSED capability (ADR-0037, status Proposed; Gate 9 not passed): a wire shape only. No collector, sanitiser or producer exists (Not implemented yet, tracked in #378, #380). Allowlist-only: every object is closed, every string is an enum or a bounded pattern, and there is no free-text, command, query, header, body, credential, raw-address or file-content field.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_type",
+    "event_id",
+    "data_domain",
+    "source_authority",
+    "tenant_id",
+    "host_id",
+    "correlation_id",
+    "collected_at",
+    "observed_at",
+    "source_timestamp",
+    "freshness",
+    "classification",
+    "redaction_state",
+    "source_id",
+    "source_class",
+    "source_trust",
+    "domain",
+    "source",
+    "observation"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0.0"
+      ],
+      "description": "Contract version. Only major version 1 exists; a consumer MUST fail closed on any other major version (tests/py/contracts/security_telemetry_reference.py)."
+    },
+    "record_type": {
+      "const": "security_event",
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+      "description": "Producer-unique record identifier; the deduplication key. Same ID model as contracts/observability/v1/correlation-envelope.schema.json."
+    },
+    "data_domain": {
+      "const": "SECURITY_TELEMETRY",
+      "type": "string",
+      "description": "Domain tag only. It is NOT a data classification and the generic ai-egress classification enum is not widened (ADR-0037 rule 6)."
+    },
+    "source_authority": {
+      "type": "string",
+      "enum": [
+        "omes",
+        "external"
+      ],
+      "description": "Which authority produced the record; a subset of the authority enum of the correlation envelope. The producer is a witness, not the owner of other planes' state."
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Exactly one tenant. A list, wildcard or delimiter-joined value does not match the pattern."
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    },
+    "span_id": {
+      "type": "string",
+      "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the producer recorded this record (UTC, RFC 3339, `Z` suffix; calendar validity and skew are checked by the reference checker)."
+    },
+    "source_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the underlying observation happened at its source (UTC, `Z` suffix)."
+    },
+    "freshness": {
+      "type": "string",
+      "enum": [
+        "live",
+        "stale",
+        "unknown"
+      ],
+      "description": "Producer's statement about the evidence. Missing or unverifiable evidence is `unknown`, never `live`. A `live` record whose observed_at is older than the reference checker's maximum age is rejected as stale."
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "INTERNAL",
+        "CONFIDENTIAL"
+      ],
+      "description": "Existing ADR-0029 class from contracts/ai-egress/v1 (never widened). Required; no default. RESTRICTED never appears in this contract set: restricted material is rejected before a record exists."
+    },
+    "redaction_state": {
+      "type": "string",
+      "enum": [
+        "none_required",
+        "redacted",
+        "withheld"
+      ]
+    },
+    "evidence_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/#-]{1,256}$",
+      "description": "Opaque locator of evidence held elsewhere, never the evidence itself."
+    },
+    "host_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Exactly one monitored host within the tenant."
+    },
+    "collected_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the collector read the source (UTC, `Z` suffix)."
+    },
+    "source_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,63}$",
+      "description": "Identifier of a registered source (SIR-01). Registration lives in the host policy, not here; an unregistered source is rejected by the sanitiser (#380)."
+    },
+    "source_class": {
+      "type": "string",
+      "enum": [
+        "host_posture",
+        "application_access",
+        "external_alert"
+      ]
+    },
+    "source_trust": {
+      "type": "string",
+      "enum": [
+        "os_controlled",
+        "attacker_influenced",
+        "external_unverified"
+      ],
+      "description": "Host posture comes from OS interfaces under OMES control; application-access metadata is produced by an application or proxy and is attacker-influenced; an external alert is a summary from a tool OMES does not control."
+    },
+    "domain": {
+      "type": "string",
+      "enum": [
+        "host",
+        "auth",
+        "network",
+        "http_access",
+        "container",
+        "external_alert"
+      ]
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scheme",
+        "pseudonym_id",
+        "key_epoch",
+        "network_class"
+      ],
+      "additionalProperties": false,
+      "description": "Source network identity in the only form this contract allows: a keyed pseudonym (lowercase hex, so a literal address cannot fit the pattern) or an explicit none/unknown. Identifying network metadata is personal data (ADR-0037; docs/security.md 8.12): a record that carries a pseudonym is CONFIDENTIAL (owner decision O-2 pending: pseudonyms stay CONFIDENTIAL). The key never leaves the host and is never named here; only its epoch.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "none",
+            "pseudonym",
+            "unknown"
+          ]
+        },
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "none",
+            "keyed_hash_v1"
+          ]
+        },
+        "pseudonym_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "key_epoch": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "network_class": {
+          "type": "string",
+          "enum": [
+            "loopback",
+            "private",
+            "public",
+            "not_applicable",
+            "unknown"
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "pseudonym"
+            },
+            "scheme": {
+              "const": "keyed_hash_v1"
+            },
+            "pseudonym_id": {
+              "type": "string"
+            },
+            "key_epoch": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "properties": {
+            "kind": {
+              "enum": [
+                "none",
+                "unknown"
+              ]
+            },
+            "scheme": {
+              "const": "none"
+            },
+            "pseudonym_id": {
+              "type": "null"
+            },
+            "key_epoch": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "observation": {
+      "description": "Exactly one closed observation shape, selected by `kind`. Cross-checked with `domain`, `source_class` and `source_trust` by the top-level oneOf.",
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Package applicability counts from the OS package state. Counts only; no package names.",
+          "required": [
+            "kind",
+            "upgradable_count",
+            "security_upgradable_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "os_package_status",
+              "type": "string"
+            },
+            "upgradable_count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ],
+              "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+            },
+            "security_upgradable_count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ],
+              "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "systemd unit state read from the OS.",
+          "required": [
+            "kind",
+            "unit",
+            "active_state",
+            "enabled_state"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "service_state",
+              "type": "string"
+            },
+            "unit": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9@_.:-]{1,120}\\.(service|socket|timer)$"
+            },
+            "active_state": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive",
+                "failed",
+                "unknown"
+              ]
+            },
+            "enabled_state": {
+              "type": "string",
+              "enum": [
+                "enabled",
+                "disabled",
+                "masked",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Firewall state read from the OS. No rule text.",
+          "required": [
+            "kind",
+            "backend",
+            "state",
+            "default_incoming"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "firewall_state",
+              "type": "string"
+            },
+            "backend": {
+              "type": "string",
+              "enum": [
+                "ufw",
+                "nftables",
+                "iptables",
+                "unknown"
+              ]
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "active",
+                "inactive",
+                "unknown"
+              ]
+            },
+            "default_incoming": {
+              "type": "string",
+              "enum": [
+                "deny",
+                "allow",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Aggregate authentication-failure counts over a window. No usernames, no raw log lines.",
+          "required": [
+            "kind",
+            "mechanism",
+            "window_seconds",
+            "failure_count",
+            "distinct_source_count",
+            "lockout_observed"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "auth_failure_aggregate",
+              "type": "string"
+            },
+            "mechanism": {
+              "type": "string",
+              "enum": [
+                "ssh",
+                "sudo",
+                "pam_other",
+                "unknown"
+              ]
+            },
+            "window_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            },
+            "failure_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            "distinct_source_count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ],
+              "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+            },
+            "lockout_observed": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "A listening socket observed in the OS socket table. `service_class` is a port-based class only; no connection is opened and no database is contacted (ADR-0037 rule 3, SIR-05).",
+          "required": [
+            "kind",
+            "protocol",
+            "port",
+            "bind_scope",
+            "service_class"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "listener_exposure",
+              "type": "string"
+            },
+            "protocol": {
+              "type": "string",
+              "enum": [
+                "tcp",
+                "udp"
+              ]
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "bind_scope": {
+              "type": "string",
+              "enum": [
+                "loopback",
+                "private",
+                "public",
+                "unknown"
+              ]
+            },
+            "service_class": {
+              "type": "string",
+              "enum": [
+                "ssh",
+                "database",
+                "admin_panel",
+                "web",
+                "other",
+                "unknown"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Aggregate of sanitised HTTP access metadata. Method, status, route template or category, duration bucket and counters only: no URI, query string, header, cookie, body, user agent or referer.",
+          "required": [
+            "kind",
+            "method",
+            "status",
+            "route_category",
+            "duration_bucket",
+            "request_count",
+            "window_seconds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "http_access_aggregate",
+              "type": "string"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "GET",
+                "HEAD",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "OPTIONS",
+                "OTHER"
+              ]
+            },
+            "status": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599
+            },
+            "route_category": {
+              "type": "string",
+              "enum": [
+                "auth",
+                "admin",
+                "api",
+                "static",
+                "health",
+                "other",
+                "unknown"
+              ]
+            },
+            "route_template": {
+              "type": "string",
+              "maxLength": 128,
+              "pattern": "^(/|(/([a-z][a-z0-9_-]{0,31}|\\{[a-z][a-z_]{0,31}\\})){1,8})$",
+              "description": "A route TEMPLATE (`/api/v1/users/{id}`), never a literal path: literal segments are lowercase words that start with a letter, variable parts are `{name}` placeholders. No query string, fragment, digits-only segment, uppercase or percent-encoding can match."
+            },
+            "duration_bucket": {
+              "type": "string",
+              "enum": [
+                "lt_10ms",
+                "lt_100ms",
+                "lt_1s",
+                "lt_10s",
+                "gte_10s",
+                "unknown"
+              ]
+            },
+            "request_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            "window_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Container privilege posture from an approved read-only API. Counts only; no image, environment or mount content.",
+          "required": [
+            "kind",
+            "runtime",
+            "rootless",
+            "privileged_container_count",
+            "runtime_socket_mounted_count"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "container_privilege_posture",
+              "type": "string"
+            },
+            "runtime": {
+              "type": "string",
+              "enum": [
+                "docker",
+                "podman",
+                "unknown"
+              ]
+            },
+            "rootless": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no",
+                "unknown"
+              ]
+            },
+            "privileged_container_count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ],
+              "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+            },
+            "runtime_socket_mounted_count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "unknown"
+                  ]
+                }
+              ],
+              "description": "A non-negative integer observed by the source, or the string \"unknown\". Never 0 as a stand-in for missing."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "Summary of an external sensor or SIEM alert with no payload, matched string or rule text. No product is named (owner decision O-6: no named producer).",
+          "required": [
+            "kind",
+            "producer_class",
+            "alert_category",
+            "alert_severity",
+            "alert_count",
+            "window_seconds"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "external_alert_summary",
+              "type": "string"
+            },
+            "producer_class": {
+              "type": "string",
+              "enum": [
+                "sensor",
+                "siem",
+                "unknown"
+              ]
+            },
+            "alert_category": {
+              "type": "string",
+              "enum": [
+                "auth_abuse",
+                "network_scan",
+                "web_attack_indicator",
+                "malware_indicator",
+                "policy_drift",
+                "other",
+                "unknown"
+              ]
+            },
+            "alert_severity": {
+              "type": "string",
+              "enum": [
+                "info",
+                "low",
+                "medium",
+                "high",
+                "critical",
+                "unknown"
+              ]
+            },
+            "alert_count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            },
+            "window_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            }
+          }
+        }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "domain": {
+          "const": "host"
+        },
+        "source_class": {
+          "const": "host_posture"
+        },
+        "source_trust": {
+          "const": "os_controlled"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "os_package_status",
+                "service_state",
+                "firewall_state"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "domain": {
+          "const": "auth"
+        },
+        "source_class": {
+          "const": "host_posture"
+        },
+        "source_trust": {
+          "const": "os_controlled"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "auth_failure_aggregate"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "domain": {
+          "const": "network"
+        },
+        "source_class": {
+          "const": "host_posture"
+        },
+        "source_trust": {
+          "const": "os_controlled"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "listener_exposure"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "domain": {
+          "const": "http_access"
+        },
+        "source_class": {
+          "const": "application_access"
+        },
+        "source_trust": {
+          "const": "attacker_influenced"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "http_access_aggregate"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "domain": {
+          "const": "container"
+        },
+        "source_class": {
+          "const": "host_posture"
+        },
+        "source_trust": {
+          "const": "os_controlled"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "container_privilege_posture"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "domain": {
+          "const": "external_alert"
+        },
+        "source_class": {
+          "const": "external_alert"
+        },
+        "source_trust": {
+          "const": "external_unverified"
+        },
+        "observation": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "external_alert_summary"
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "anyOf": [
+    {
+      "properties": {
+        "source": {
+          "properties": {
+            "kind": {
+              "const": "pseudonym"
+            }
+          }
+        },
+        "classification": {
+          "const": "CONFIDENTIAL"
+        }
+      }
+    },
+    {
+      "properties": {
+        "source": {
+          "properties": {
+            "kind": {
+              "enum": [
+                "none",
+                "unknown"
+              ]
+            }
+          }
+        },
+        "classification": {
+          "enum": [
+            "INTERNAL",
+            "CONFIDENTIAL"
+          ]
+        }
+      }
+    }
+  ]
+}

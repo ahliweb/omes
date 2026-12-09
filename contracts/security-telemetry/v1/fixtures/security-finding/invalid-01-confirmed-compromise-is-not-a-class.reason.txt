@@ -1,0 +1,1 @@
+$.finding_class: 'CONFIRMED' is not one of

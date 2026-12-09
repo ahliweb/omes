@@ -1,0 +1,1 @@
+$.technique_tags[0]: 'CANARY-NOT-A-SECRET' does not match pattern

@@ -1525,13 +1525,14 @@ Threats for these patterns are recorded as `MA-01`..`MA-11` in [docs/threat-mode
 
 ## 20. Linux security intelligence boundary (proposed, epic #375)
 
-> **Status: proposed. Not implemented yet (tracked in #377-#385).** No collector, sanitiser, detection rule, analyst profile or projection exists in this repository. This section records the boundary decided by [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision) so later code cannot widen it silently. The capability entries are registered as `staged`, `optional_external` or `logical_boundary` in `architecture/capabilities.json` (eleven entries with ids `*.security.*`, `hermes.agent.security_analyst` and `boundary.security.database_content_denial`).
+> **Status: proposed. The wire contracts exist (issue #377: `contracts/security-telemetry/v1/`); everything else is Not implemented yet (tracked in #378-#385).** No collector, sanitiser, detection rule, analyst profile or projection exists in this repository. This section records the boundary decided by [ADR-0037](adr/0037-security-intelligence-zero-database-access-boundary.md) (status Proposed; accepting it is the owner's Gate 9 decision) so later code cannot widen it silently. The capability entries are registered as `staged`, `optional_external` or `logical_boundary` in `architecture/capabilities.json` (eleven entries with ids `*.security.*`, `hermes.agent.security_analyst` and `boundary.security.database_content_denial`).
 
 ### 20.1 Ownership
 
 | Concern | Plane | Authority | Status |
 |---|---|---|---|
-| Host posture collector, sanitiser, access adapter, deterministic rules, typed contracts, remediation proposal contract | Host control and observability | OMES | Not implemented yet (tracked in #377, #378, #379, #380, #381, #383) |
+| Host posture collector, sanitiser, access adapter, deterministic rules, remediation proposal contract | Host control and observability | OMES | Not implemented yet (tracked in #378, #379, #380, #381, #383) |
+| Typed telemetry, finding, posture, privacy-evidence, recommendation and reference-provenance contracts | Observability | OMES | Contracts exist ([`contracts/security-telemetry/v1/`](../contracts/security-telemetry/v1/README.md), #377); no producer or runtime gate uses them yet |
 | Security analyst profile and skill, tool execution, model and provider routing | Agent runtime | Hermes | Not implemented yet (tracked in #382) |
 | Cybersecurity reference corpus and retrieval service | Tool and data (logical boundary) | External publisher and specialised service; never OMES (R4) | Not implemented yet (tracked in #382) |
 | External sensor and SIEM alerts (for example Falco, Wazuh) | Observability | External; optional | Not implemented yet (tracked in #381); never shipped as core (R7) |
@@ -1587,10 +1588,10 @@ The boundaries `TB19`..`TB24` are defined in [docs/threat-model.md §3](threat-m
 
 | Step | Evidence | Owner | Notes |
 |---|---|---|---|
-| Collection | `collector-posture`: policy hash, source list, freshness, unsupported-source reasons | OMES | Not implemented yet (tracked in #378) |
-| Sanitising | `privacy-evidence`: counts by outcome and reason code; no raw bytes | OMES | Not implemented yet (tracked in #380) |
-| Detection | `security-finding`: detector id and version, evidence pointer, severity, confidence, provenance | OMES | Not implemented yet (tracked in #377, #381) |
-| Analysis | `recommendation` (advisory): hypothesis, evidence references, citations, uncertainty | Hermes produces; OMES contract validates | Not implemented yet (tracked in #377, #382) |
+| Collection | `collector-posture`: policy hash, source list, freshness, unsupported-source reasons | OMES | Contract exists (#377); producer Not implemented yet (tracked in #378) |
+| Sanitising | `privacy-evidence`: counts by outcome and reason code; no raw bytes | OMES | Contract exists (#377); producer Not implemented yet (tracked in #380) |
+| Detection | `security-finding`: detector id and version, evidence pointer, severity, confidence, provenance | OMES | Contract exists (#377); detection rules Not implemented yet (tracked in #381) |
+| Analysis | `recommendation` (advisory): closed action category and rationale codes, evidence references, citations, uncertainty (no narrative field; bounded advisory prose is decided with #382) | Hermes produces; OMES contract validates | Contract exists (#377); analyst Not implemented yet (tracked in #382) |
 | Review and approval | Review decision, approval reference, audit | AWCMS | Not implemented yet (tracked in #383, #384) |
 | Action | Existing job evidence with `correlation_id` | OMES | Existing job runner; remote path blocked by #362; trace continuity tracked in #356 |
 

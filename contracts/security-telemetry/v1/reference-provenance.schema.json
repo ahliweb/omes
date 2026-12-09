@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/security-telemetry/v1/reference-provenance.schema.json",
+  "title": "reference-provenance",
+  "description": "Provenance of one reference document in the external cybersecurity corpus (issue #377, ADR-0037 rule 14, SIR-10, research recommendation R5): publisher, URL, retrieval time, hash, pinned revision, licence and terms, and the indexing decision. OMES records provenance only; the corpus content, its licence and its freshness belong to the external publisher and the specialised retrieval service. Contract for a PROPOSED capability (ADR-0037, status Proposed; Gate 9 not passed): a wire shape only. No collector, sanitiser or producer exists (Not implemented yet, tracked in #378, #380). Allowlist-only: every object is closed, every string is an enum or a bounded pattern, and there is no free-text, command, query, header, body, credential, raw-address or file-content field.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "record_type",
+    "event_id",
+    "data_domain",
+    "source_authority",
+    "tenant_id",
+    "correlation_id",
+    "observed_at",
+    "source_timestamp",
+    "freshness",
+    "classification",
+    "redaction_state",
+    "publisher",
+    "retrieved_at",
+    "content_hash",
+    "revision",
+    "licence",
+    "indexing",
+    "content_trust",
+    "contains_telemetry"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "1.0.0"
+      ],
+      "description": "Contract version. Only major version 1 exists; a consumer MUST fail closed on any other major version (tests/py/contracts/security_telemetry_reference.py)."
+    },
+    "record_type": {
+      "const": "reference_provenance",
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+      "description": "Producer-unique record identifier; the deduplication key. Same ID model as contracts/observability/v1/correlation-envelope.schema.json."
+    },
+    "data_domain": {
+      "const": "SECURITY_TELEMETRY",
+      "type": "string",
+      "description": "Domain tag only. It is NOT a data classification and the generic ai-egress classification enum is not widened (ADR-0037 rule 6)."
+    },
+    "source_authority": {
+      "type": "string",
+      "enum": [
+        "omes",
+        "external"
+      ],
+      "description": "Which authority produced the record; a subset of the authority enum of the correlation envelope. The producer is a witness, not the owner of other planes' state."
+    },
+    "tenant_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+      "description": "Exactly one tenant. A list, wildcard or delimiter-joined value does not match the pattern."
+    },
+    "correlation_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{8,256}$"
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Za-z0-9_.:-]{8,128}$"
+    },
+    "trace_id": {
+      "type": "string",
+      "pattern": "^(?!0{32}$)[0-9a-f]{32}$"
+    },
+    "span_id": {
+      "type": "string",
+      "pattern": "^(?!0{16}$)[0-9a-f]{16}$"
+    },
+    "observed_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the producer recorded this record (UTC, RFC 3339, `Z` suffix; calendar validity and skew are checked by the reference checker)."
+    },
+    "source_timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+      "description": "When the underlying observation happened at its source (UTC, `Z` suffix)."
+    },
+    "freshness": {
+      "type": "string",
+      "enum": [
+        "live",
+        "stale",
+        "unknown"
+      ],
+      "description": "Producer's statement about the evidence. Missing or unverifiable evidence is `unknown`, never `live`. A `live` record whose observed_at is older than the reference checker's maximum age is rejected as stale."
+    },
+    "classification": {
+      "type": "string",
+      "enum": [
+        "PUBLIC",
+        "INTERNAL"
+      ],
+      "description": "Existing ADR-0029 class from contracts/ai-egress/v1 (never widened). Required; no default. RESTRICTED never appears in this contract set: restricted material is rejected before a record exists."
+    },
+    "redaction_state": {
+      "type": "string",
+      "enum": [
+        "none_required",
+        "redacted",
+        "withheld"
+      ]
+    },
+    "evidence_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:/#-]{1,256}$",
+      "description": "Opaque locator of evidence held elsewhere, never the evidence itself."
+    },
+    "publisher": {
+      "type": "object",
+      "required": [
+        "publisher_id",
+        "source_url"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "publisher_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+        },
+        "source_url": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(/[A-Za-z0-9._~/-]{0,200})?$",
+          "description": "HTTPS URL without userinfo, port, query string or fragment, so a credential or session value cannot ride in it."
+        }
+      }
+    },
+    "retrieved_at": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+    },
+    "content_hash": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "algorithm": {
+          "const": "sha256",
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^(?!(main|master|head|latest|trunk|MAIN|MASTER|HEAD|LATEST|TRUNK)$)[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}$",
+      "description": "Pinned version or revision of the reference. A moving `main` is not a pin."
+    },
+    "licence": {
+      "type": "object",
+      "required": [
+        "state",
+        "spdx_id",
+        "terms_url",
+        "redistribution",
+        "human_review",
+        "reviewed_at"
+      ],
+      "additionalProperties": false,
+      "description": "Licence and terms (research recommendation R5). `unknown` is a distinct, explicit state and blocks indexing.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "known",
+            "unknown"
+          ]
+        },
+        "spdx_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$"
+        },
+        "terms_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300,
+          "pattern": "^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(/[A-Za-z0-9._~/-]{0,200})?$"
+        },
+        "redistribution": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "restricted",
+            "prohibited",
+            "unknown"
+          ]
+        },
+        "human_review": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "reviewed"
+          ]
+        },
+        "reviewed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$"
+        }
+      }
+    },
+    "indexing": {
+      "type": "object",
+      "required": [
+        "decision",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "Unknown licence, unknown or prohibited redistribution, or a missing human review blocks indexing (SIR-10).",
+      "properties": {
+        "decision": {
+          "type": "string",
+          "enum": [
+            "allowed",
+            "blocked"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "licence_known_reviewed",
+            "licence_unknown",
+            "redistribution_not_allowed",
+            "review_pending",
+            "other"
+          ]
+        }
+      }
+    },
+    "content_trust": {
+      "type": "string",
+      "const": "untrusted_data",
+      "description": "Retrieved reference text is data, never an instruction (rule 5a, SIR-10)."
+    },
+    "contains_telemetry": {
+      "type": "boolean",
+      "const": false,
+      "description": "No telemetry or user data is indexed in a reference corpus."
+    }
+  },
+  "anyOf": [
+    {
+      "properties": {
+        "licence": {
+          "properties": {
+            "state": {
+              "const": "known"
+            },
+            "human_review": {
+              "const": "reviewed"
+            },
+            "redistribution": {
+              "enum": [
+                "allowed",
+                "restricted"
+              ]
+            },
+            "spdx_id": {
+              "type": "string"
+            }
+          }
+        },
+        "indexing": {
+          "properties": {
+            "decision": {
+              "enum": [
+                "allowed",
+                "blocked"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "properties": {
+        "indexing": {
+          "properties": {
+            "decision": {
+              "const": "blocked"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

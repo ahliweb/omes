@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "recommendation",
+  "event_id": "rec-20261209-0002",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "omes",
+  "tenant_id": "tenant-a",
+  "host_id": "host-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "unknown",
+  "classification": "INTERNAL",
+  "redaction_state": "none_required",
+  "advisory_only": true,
+  "requires_human_approval": true,
+  "status": "INSUFFICIENT_EVIDENCE",
+  "produced_by": {
+    "kind": "omes_rule",
+    "profile_id": null,
+    "model_assisted": "no"
+  },
+  "action_category": "collect_more_evidence",
+  "rationale_codes": [
+    "evidence_unknown"
+  ],
+  "confidence": "unknown",
+  "uncertainty": "unknown",
+  "finding_refs": [
+    {
+      "event_id": "fnd-20261209-0001",
+      "tenant_id": "tenant-a",
+      "host_id": "host-a"
+    }
+  ],
+  "citations": [],
+  "detection_provenance": {
+    "rule_id": "network.public_admin_listener",
+    "detector_version": "1.0.0"
+  }
+}

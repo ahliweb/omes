@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "record_type": "reference_provenance",
+  "event_id": "ref-20261209-0001",
+  "data_domain": "SECURITY_TELEMETRY",
+  "source_authority": "external",
+  "tenant_id": "tenant-a",
+  "correlation_id": "corr-sec-0001",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span_id": "00f067aa0ba902b7",
+  "observed_at": "2026-12-09T03:00:10Z",
+  "source_timestamp": "2026-12-09T03:00:00Z",
+  "freshness": "live",
+  "classification": "PUBLIC",
+  "redaction_state": "none_required",
+  "publisher": {
+    "publisher_id": "example.publisher",
+    "source_url": "https://example.org/security/ssh-hardening"
+  },
+  "retrieved_at": "2026-12-09T03:00:00Z",
+  "content_hash": {
+    "algorithm": "sha256",
+    "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "revision": "main",
+  "licence": {
+    "state": "known",
+    "spdx_id": "CC-BY-4.0",
+    "terms_url": "https://example.org/terms",
+    "redistribution": "allowed",
+    "human_review": "reviewed",
+    "reviewed_at": "2026-12-09T03:00:05Z"
+  },
+  "indexing": {
+    "decision": "allowed",
+    "reason": "licence_known_reviewed"
+  },
+  "content_trust": "untrusted_data",
+  "contains_telemetry": false
+}

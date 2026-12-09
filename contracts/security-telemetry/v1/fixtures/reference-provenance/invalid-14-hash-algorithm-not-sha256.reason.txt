@@ -1,0 +1,1 @@
+$.content_hash.algorithm: expected const 'sha256', got 'md5'
