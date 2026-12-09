@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import ipaddress
 import json
 import os
@@ -71,6 +72,7 @@ import shutil
 import stat
 import subprocess  # nosec B404 - only fixed, read-only, argv-safe commands below
 import sys
+import time
 from typing import Callable, Optional
 from urllib.parse import urlparse
 
@@ -97,6 +99,7 @@ SCHEMA_RELATIVE_PATH = os.path.join("contracts", "browser-transfer", "v1", "brow
 # have not drifted from the schema file).
 ID_PATTERN = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 VERSION_PATTERN = re.compile(r"^[A-Za-z0-9_.:+-]{1,64}$")
+SHA256_PATTERN = re.compile(r"^[0-9A-Fa-f]{64}$")
 MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_./:@+-]{1,128}$")
 
 CAPABILITY_PROFILES = ("deterministic", "ai_assisted")
@@ -169,6 +172,16 @@ REASONS: dict = {
         SEV_BLOCKED,
         "run as root, the directory holding the browser binary is not root-owned or is group/world-writable, so the binary was not executed",
         "make the binary's parent directory root-owned and not group/world-writable (chown root:root, chmod go-w), or run the check as the worker account",
+    ),
+    "BROWSER_BINARY_HASH_MISMATCH": (
+        SEV_BLOCKED,
+        "the sha256 of the resolved browser executable differs from the declared --browser-sha256 pin",
+        "reinstall the pinned browser, or update the pin after reviewing the new executable",
+    ),
+    "BROWSER_BINARY_HASH_UNREADABLE": (
+        SEV_UNKNOWN,
+        "a --browser-sha256 pin is declared but the resolved browser executable could not be hashed (unreadable, not a regular file, or over the read bound)",
+        "make the executable readable by the operator account, or check that it is a regular file below the size bound",
     ),
     "BROWSER_VERSION_UNKNOWN": (
         SEV_UNKNOWN,
@@ -339,6 +352,7 @@ class Config:
         self.adapter_version: Optional[str] = None
         self.browser_bin: Optional[str] = None
         self.browser_pin: Optional[str] = None
+        self.browser_sha256: Optional[str] = None
         self.profile_root: Optional[str] = None
         self.heartbeat_file: Optional[str] = None
         self.heartbeat_max_age: int = DEFAULT_HEARTBEAT_MAX_AGE_SECONDS
@@ -436,6 +450,12 @@ def load_config(args: argparse.Namespace, env: dict) -> Config:
                 raise ConfigError("invalid", f"{name} must match {VERSION_PATTERN.pattern} and name a real version", [name])
             setattr(cfg, attr, value)
 
+    sha_pin = (args.browser_sha256 or "").strip() if getattr(args, "browser_sha256", None) is not None else None
+    if sha_pin is not None:
+        if not SHA256_PATTERN.match(sha_pin):
+            raise ConfigError("invalid", "--browser-sha256 must be exactly 64 hexadecimal characters", ["--browser-sha256"])
+        cfg.browser_sha256 = sha_pin.lower()
+
     cfg.browser_bin = _env_abs_path(env, "OMES_BROWSER_WORKER_BROWSER_BIN")
     cfg.profile_root = _env_abs_path(env, "OMES_BROWSER_WORKER_PROFILE_ROOT")
     cfg.heartbeat_file = _env_abs_path(env, "OMES_BROWSER_WORKER_HEARTBEAT_FILE")
@@ -487,8 +507,6 @@ _BROWSER_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrom
 _BROWSER_PROCESS_RE = re.compile(
     r"^(chromium|chromium-browser|google-chrome|google-chrome-stable|chrome|headless_shell|chrome-headless-shell|chromium_headless_shell)$"
 )
-_PLAYWRIGHT_DIR_RE = re.compile(r"^(chromium|chromium_headless_shell)-([0-9]{1,9})$")
-_PLAYWRIGHT_EXECUTABLES = ("chrome", "headless_shell", "chrome-headless-shell")
 
 
 def default_now() -> datetime.datetime:
@@ -605,6 +623,37 @@ def default_stat(path: str) -> os.stat_result:
     return os.stat(path)
 
 
+HASH_MAX_BYTES = 1 << 30  # 1 GiB: far above any Chromium build, bounds the read
+HASH_CHUNK_BYTES = 1 << 20
+
+
+def default_hash_file(path: str) -> str:
+    """sha256 hex digest of a regular file, read in bounded chunks. The file
+    is opened without following a final symlink and without blocking, and must
+    be a regular file (a FIFO or device is refused). Raises OSError on any
+    failure, including a size or wall-clock bound being exceeded."""
+    deadline = time.monotonic() + _timeout()
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        digest = hashlib.sha256()
+        total = 0
+        while True:
+            chunk = os.read(fd, HASH_CHUNK_BYTES)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > HASH_MAX_BYTES:
+                raise OSError("file exceeds the hashing size bound")
+            if time.monotonic() > deadline:
+                raise OSError("hashing exceeded the health timeout")
+            digest.update(chunk)
+        return digest.hexdigest()
+    finally:
+        os.close(fd)
+
+
 class Deps:
     """Bundle of every side effect, so each probe is a pure function of its
     inputs under test. Attribute assignment replaces any dependency."""
@@ -622,6 +671,7 @@ class Deps:
         self.isolation: Callable[[Config], dict] = default_isolation
         self.uid: Callable[[], int] = default_uid
         self.stat: Callable[[str], os.stat_result] = default_stat
+        self.hash_file: Callable[[str], str] = default_hash_file
 
 
 # ---------------------------------------------------------------------------
@@ -678,51 +728,11 @@ def find_playwright_chromium(cfg: Config) -> Optional[dict]:
     'bundled Playwright Chromium' (`npx playwright install chromium`). It
     inspects directory names and marker/executable presence only: it never
     executes the browser, and it never looks inside Hermes' own install tree
-    or `$HERMES_HOME`. The version evidence is the Playwright revision."""
-    base = cfg.playwright_browsers_path
-    if base == "0":
-        return None
-    if not base:
-        if not cfg.home:
-            return None
-        base = os.path.join(cfg.home, ".cache", "ms-playwright")
-    best = None
-    try:
-        entries = list(os.scandir(base))
-    except OSError:
-        return None
-    for entry in entries:
-        m = _PLAYWRIGHT_DIR_RE.match(entry.name)
-        if not m or entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
-            continue
-        if not os.path.isfile(os.path.join(entry.path, "INSTALLATION_COMPLETE")):
-            continue
-        if not _has_executable(entry.path):
-            continue
-        revision = int(m.group(2))
-        rank = (revision, 1 if m.group(1) == "chromium" else 0)
-        if best is None or rank > best[0]:
-            best = (rank, revision)
-    if best is None:
-        return None
-    return {"revision": best[1], "label": f"playwright-chromium-{best[1]}"}
-
-
-def _has_executable(root: str, depth: int = 2) -> bool:
-    try:
-        with os.scandir(root) as it:
-            children = list(it)
-    except OSError:
-        return False
-    for child in children:
-        try:
-            if child.is_file(follow_symlinks=False) and child.name in _PLAYWRIGHT_EXECUTABLES and os.access(child.path, os.X_OK):
-                return True
-            if depth > 1 and child.is_dir(follow_symlinks=False) and _has_executable(child.path, depth - 1):
-                return True
-        except OSError:
-            continue
-    return False
+    or `$HERMES_HOME`. The version evidence is the Playwright revision. The
+    discovery itself lives in `provenance/versions.py` so that
+    `omes health versions` reports the same revision; the returned dict also
+    carries the executable path, used only for the optional sha256 pin."""
+    return versions_mod.find_playwright_chromium(cfg.playwright_browsers_path, cfg.home)
 
 
 def binary_unsafe_for_root(path: str, deps: Deps) -> bool:
@@ -766,10 +776,40 @@ def _unsafe_source(path: str, prefix: str, deps: Deps) -> Optional[str]:
     return None
 
 
+def _hash_pin(cfg: Config, deps: Deps, source: str, resolved: Optional[str], detail: dict) -> list:
+    """Optional sha256 pin of the resolved browser executable. With no pin the
+    binary is never read (health checks stay cheap): `not_configured`, no
+    digest, no reason code, so existing states are unchanged. With a pin it
+    runs only for a file that was found and, when the check runs as root,
+    passed the existing ownership/permission checks (an unsafe, missing or
+    unfound binary is never read: `not_checked`). The digest is metadata about
+    the executable's bytes; the bytes are never reported."""
+    if not cfg.browser_sha256:
+        detail["browser_sha256_pin"] = "not_configured"
+        return []
+    if resolved is None or source.endswith("_unsafe") or source in ("none", "explicit_missing"):
+        detail["browser_sha256_pin"] = "not_checked"
+        return []
+    try:
+        observed: Optional[str] = deps.hash_file(resolved)
+    except OSError:
+        observed = None
+    if observed is None:
+        detail["browser_sha256_pin"] = "unreadable"
+        return ["BROWSER_BINARY_HASH_UNREADABLE"]
+    detail["browser_sha256"] = observed
+    if observed.lower() != cfg.browser_sha256:
+        detail["browser_sha256_pin"] = "mismatch"
+        return ["BROWSER_BINARY_HASH_MISMATCH"]
+    detail["browser_sha256_pin"] = "match"
+    return []
+
+
 def probe_browser(cfg: Config, deps: Deps) -> dict:
     engine = "not_installed"
     label: Optional[str] = None
     source = "none"
+    resolved: Optional[str] = None  # the file whose bytes the optional sha256 pin covers
 
     if cfg.browser_bin:
         # An explicit declaration is authoritative: if it is unusable we do
@@ -777,6 +817,7 @@ def probe_browser(cfg: Config, deps: Deps) -> dict:
         # runtime than the one the operator pinned).
         real = os.path.realpath(cfg.browser_bin)
         if os.path.isfile(real) and os.access(real, os.X_OK):
+            resolved = real
             source = _unsafe_source(real, "explicit", deps) or "explicit"
             if source == "explicit":
                 engine, label = _browser_label(deps.browser_version(cfg.browser_bin))
@@ -786,11 +827,13 @@ def probe_browser(cfg: Config, deps: Deps) -> dict:
         bundled = find_playwright_chromium(cfg)
         if bundled:
             source, engine, label = "playwright_cache", "chromium", bundled["label"]
+            resolved = os.path.realpath(bundled["executable"])
         else:
             for name in _BROWSER_NAMES:
                 found = deps.which(name)
                 if found:
-                    source = _unsafe_source(os.path.realpath(found), "path", deps) or "path"
+                    resolved = os.path.realpath(found)
+                    source = _unsafe_source(resolved, "path", deps) or "path"
                     if source == "path":
                         engine, label = _browser_label(deps.browser_version(found))
                     break
@@ -818,7 +861,9 @@ def probe_browser(cfg: Config, deps: Deps) -> dict:
             codes.append("BROWSER_PIN_UNDECLARED")
         elif cfg.browser_pin != label:
             codes.append("BROWSER_PIN_MISMATCH")
-    return _result("browser", codes, fields, {"browser_source": source})
+    detail = {"browser_source": source}
+    codes.extend(_hash_pin(cfg, deps, source, resolved, detail))
+    return _result("browser", codes, fields, detail)
 
 
 def _address_scope(address: str) -> str:
@@ -1277,6 +1322,7 @@ def run(argv: Optional[list] = None, env: Optional[dict] = None, deps: Optional[
     parser.add_argument("--worker-id", default=None)
     parser.add_argument("--capability-profile", default=None)
     parser.add_argument("--model", default=None)
+    parser.add_argument("--browser-sha256", default=None, help="expected sha256 (64 hex) of the resolved browser executable")
     parser.add_argument("--facts-stdin", action="store_true")
     try:
         args = parser.parse_args(argv)

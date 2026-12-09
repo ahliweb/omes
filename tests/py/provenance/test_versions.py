@@ -11,7 +11,10 @@ import importlib.util
 import io
 import json
 import os
+import pathlib
+import shutil
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from unittest import mock
@@ -150,6 +153,67 @@ class TestWarnings(unittest.TestCase):
         self.assertTrue(any("hermes may be broken" in w for w in warnings))
 
 
+class TestPlaywrightChromium(unittest.TestCase):
+    def _cache(self, entries):
+        home = tempfile.mkdtemp(prefix="omes-versions-test.")
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        base = os.path.join(home, ".cache", "ms-playwright")
+        for name, marker, exe in entries:
+            d = os.path.join(base, name, "chrome-linux")
+            os.makedirs(d)
+            if marker:
+                pathlib.Path(base, name, "INSTALLATION_COMPLETE").write_text("", encoding="utf-8")
+            if exe:
+                p = pathlib.Path(d, exe)
+                p.write_text("#!/bin/sh\n", encoding="utf-8")
+                os.chmod(p, 0o755)
+        return home
+
+    def _collect(self, home, browsers_path=None):
+        env = {"HOME": home}
+        if browsers_path is not None:
+            env["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path
+        # Executing anything would fail the test: subprocess and _run are poisoned.
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(
+            versions, "_run", side_effect=AssertionError("no browser may be executed")
+        ), mock.patch.object(versions.subprocess, "run", side_effect=AssertionError("no browser may be executed")):
+            return versions.collect_playwright_chromium()
+
+    def test_reports_highest_complete_revision_metadata_only(self):
+        home = self._cache([("chromium-1100", True, "chrome"), ("chromium-1194", True, "chrome"), ("chromium-1300", False, "chrome")])
+        fact = self._collect(home)
+        self.assertEqual(fact["value"], "playwright-chromium-1194")
+        self.assertIsNone(fact["reason"])
+        self.assertEqual(fact["source"], "playwright cache")
+        self.assertNotIn(home, json.dumps(fact))
+
+    def test_absent_cache_is_null_with_reason(self):
+        home = tempfile.mkdtemp(prefix="omes-versions-test.")
+        self.addCleanup(shutil.rmtree, home, ignore_errors=True)
+        fact = self._collect(home)
+        self.assertIsNone(fact["value"])
+        self.assertIn("no complete Playwright Chromium", fact["reason"])
+
+    def test_incomplete_install_without_marker_or_executable_is_absent(self):
+        home = self._cache([("chromium-1194", False, "chrome"), ("chromium_headless_shell-1250", True, None)])
+        self.assertIsNone(self._collect(home)["value"])
+
+    def test_browsers_path_override_and_zero(self):
+        home = self._cache([])
+        custom = os.path.join(home, "custom")
+        os.makedirs(os.path.join(custom, "chromium-1500", "chrome-linux"))
+        pathlib.Path(custom, "chromium-1500", "INSTALLATION_COMPLETE").write_text("", encoding="utf-8")
+        exe = pathlib.Path(custom, "chromium-1500", "chrome-linux", "chrome")
+        exe.write_text("#!/bin/sh\n", encoding="utf-8")
+        os.chmod(exe, 0o755)
+        self.assertEqual(self._collect(home, custom)["value"], "playwright-chromium-1500")
+        self.assertIsNone(self._collect(home, "0")["value"])
+
+    def test_no_home_and_no_override_is_null(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(versions.collect_playwright_chromium()["value"])
+
+
 class TestCollectAndMain(unittest.TestCase):
     def _fake_run_ok(self, cmd, timeout=5.0):
         return 0, f"fake {cmd[0]} output\n", ""
@@ -170,7 +234,7 @@ class TestCollectAndMain(unittest.TestCase):
         self.assertTrue(result["ok"])
         self.assertIn("components", result)
         self.assertIn("warnings", result)
-        for key in ("omes", "os", "arch", "hermes", "gateway_mode", "python3", "node", "browser", "ffmpeg", "docker", "ollama", "provider_config"):
+        for key in ("omes", "os", "arch", "hermes", "gateway_mode", "python3", "node", "browser", "playwright_chromium", "ffmpeg", "docker", "ollama", "provider_config"):
             self.assertIn(key, result["components"])
 
     def test_main_with_invalid_json_input_exits_nonzero(self):

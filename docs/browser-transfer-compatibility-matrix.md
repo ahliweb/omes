@@ -271,7 +271,7 @@ All accessed 2026-10-14. "Reachable" means HTTP 200 through the sandbox proxy.
 | Confirm documented Hermes browser behavior on a live `v2026.9.24` install (tool disablement, website-policy fail-open, `tool_choice` against Ollama, bundled Chromium revision, `agent-browser` resolved version) | Not implemented yet (tracked in #297) |
 | Decide Playwright SDK and Playwright MCP pins; build and test the Hermes-owned deterministic adapter if the live comparison still shows the gaps | Not implemented yet (tracked in #299) |
 | Capture Ollama, model licenses/terms, Browser Use CLI and Chromium terms | Not implemented yet (tracked in #297) |
-| Extend host evidence to report the Hermes-bundled Chromium and `agent-browser` versions (today `omes health versions` only reads `PATH` binaries) | Not implemented yet (tracked in #299) |
+| Extend host evidence to report the Hermes-bundled `agent-browser` version. The Playwright-cache Chromium revision is now reported by `omes health versions` as `components.playwright_chromium` (metadata only; implemented in #298); `agent-browser` lives in Hermes' own install tree, which OMES does not read | Not implemented yet (tracked in #299) |
 | Register the adapter capability and its status in `architecture/capabilities.json` and ADR if #299 proceeds | Not implemented yet (tracked in #299) |
 
 Related: [browser-data-transfer-integration.md](browser-data-transfer-integration.md), [Ollama](ollama.md), [compatibility evidence](compatibility-evidence.md), [provenance](provenance.md), [security](security.md), [threat model](threat-model.md), [docs index](README.md).

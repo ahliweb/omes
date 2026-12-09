@@ -61,7 +61,7 @@ import os
 d = json.loads(os.environ["OMES_TEST_JSON"])
 assert d["ok"] is True
 components = d["components"]
-for name in ("omes", "os", "arch", "hermes", "gateway_mode", "python3", "node", "browser", "ffmpeg", "docker", "ollama", "provider_config"):
+for name in ("omes", "os", "arch", "hermes", "gateway_mode", "python3", "node", "browser", "playwright_chromium", "ffmpeg", "docker", "ollama", "provider_config"):
     assert name in components, name
 '
   [ "$status" -eq 0 ]

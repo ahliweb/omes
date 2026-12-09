@@ -17,6 +17,7 @@ import argparse
 import builtins
 import contextlib
 import datetime
+import hashlib
 import importlib.util
 import json
 import os
@@ -320,6 +321,15 @@ def _s_browser_dir_unsafe(w, stack):
     w.deps.browser_version = mock.Mock(side_effect=AssertionError("a binary in an unsafe directory must never be executed"))
 
 
+def _s_hash_mismatch(w, stack):
+    w.args.browser_sha256 = "a" * 64
+
+
+def _s_hash_unreadable(w, stack):
+    w.args.browser_sha256 = "a" * 64
+    w.deps.hash_file = mock.Mock(side_effect=OSError("unreadable"))
+
+
 def _s_browser_version_unknown(w, stack):
     w.deps.browser_version = lambda binary: None
 
@@ -413,6 +423,8 @@ SCENARIOS = {
     "BROWSER_BINARY_UNSAFE": (_s_browser_unsafe, "blocked"),
     "BROWSER_BINARY_DIR_UNSAFE": (_s_browser_dir_unsafe, "blocked"),
     "BROWSER_VERSION_UNKNOWN": (_s_browser_version_unknown, "unknown"),
+    "BROWSER_BINARY_HASH_MISMATCH": (_s_hash_mismatch, "blocked"),
+    "BROWSER_BINARY_HASH_UNREADABLE": (_s_hash_unreadable, "unknown"),
     "BROWSER_PIN_MISMATCH": (_set_env(OMES_BROWSER_WORKER_BROWSER_PIN="chromium-1.0.0"), "blocked"),
     "CDP_LISTENER_NONLOOPBACK": (_s_listeners(SS_WILDCARD_CDP), "blocked"),
     "MCP_LISTENER_NONLOOPBACK": (_s_listeners(SS_WILDCARD_MCP), "blocked"),
@@ -1405,6 +1417,134 @@ class TestHermesVersion(unittest.TestCase):
             world = World(self)
             world.deps.hermes_version = lambda value=value: value
             self.assertNotIn("hermes_version", world.collect()[0])
+
+
+class TestBrowserSha256Pin(unittest.TestCase):
+    """Optional --browser-sha256 pin of the resolved browser executable.
+    Digests are computed from the fixture file at test time."""
+
+    def _digest(self, path):
+        return hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
+
+    def _run(self, world, *flags):
+        code, out, err = bw.run(list(flags), env=world.env, deps=world.deps, facts=world.facts)
+        return code, out, err
+
+    def _browser_result(self, world, *flags):
+        cfg = bw.load_config(argparse.Namespace(worker_id=None, capability_profile=None, model=None, browser_sha256=(flags[0] if flags else None)), world.env)
+        document, results = bw.collect(cfg, world.deps, world.facts)
+        return document, next(r for r in results if r["probe"] == "browser")
+
+    def test_matching_pin_keeps_the_state_ready_and_reports_match(self):
+        world = World(self)
+        document, browser = self._browser_result(world, self._digest(world.browser))
+        self.assertEqual(document["state"], "ready")
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "match")
+        self.assertEqual(browser["detail"]["browser_sha256"], self._digest(world.browser))
+        self.assertEqual(schema_errors(document), [])
+
+    def test_pin_is_case_insensitive(self):
+        world = World(self)
+        document, browser = self._browser_result(world, self._digest(world.browser).upper())
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "match")
+        self.assertEqual(document["state"], "ready")
+
+    def test_mismatching_pin_is_blocked_with_a_stable_code(self):
+        world = World(self)
+        document, browser = self._browser_result(world, "a" * 64)
+        self.assertEqual(document["state"], "blocked")
+        self.assertIn("BROWSER_BINARY_HASH_MISMATCH", document["reason_codes"])
+        self.assertNotEqual(document["state"], "ready")
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "mismatch")
+        self.assertEqual(schema_errors(document), [])
+
+    def test_unreadable_binary_with_a_pin_fails_closed(self):
+        world = World(self)
+
+        def unreadable(path):
+            raise PermissionError("denied")
+
+        world.deps.hash_file = unreadable
+        document, browser = self._browser_result(world, "a" * 64)
+        self.assertIn("BROWSER_BINARY_HASH_UNREADABLE", document["reason_codes"])
+        self.assertNotEqual(document["state"], "ready")
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "unreadable")
+        self.assertNotIn("browser_sha256", browser["detail"])
+
+    def test_no_pin_never_reads_the_binary_and_changes_no_state_or_codes(self):
+        world = World(self)
+        world.deps.hash_file = mock.Mock(side_effect=AssertionError("without a pin the binary must not be read"))
+        document, browser = self._browser_result(world)
+        self.assertEqual(document["state"], "ready")
+        self.assertEqual(document["reason_codes"], [bw.READY_CODE])
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "not_configured")
+        self.assertNotIn("browser_sha256", browser["detail"])
+        world.deps.hash_file.assert_not_called()
+
+    def test_malformed_pin_is_a_usage_error_with_no_stdout(self):
+        for bad in ("", "abc", "g" * 64, "a" * 63, "a" * 65, "sha256:" + "a" * 64):
+            world = World(self)
+            code, out, err = self._run(world, "--browser-sha256", bad)
+            self.assertEqual((code, out), (bw.EXIT_USAGE, ""), bad)
+            self.assertIn("--browser-sha256", err)
+
+    def test_unsafe_binary_as_root_is_never_hashed(self):
+        world = World(self)
+        world.deps.uid = lambda: 0
+        world.deps.stat = lambda path: fake_stat(1000, 0o755)
+        world.deps.browser_version = mock.Mock(side_effect=AssertionError("unsafe binary must not be executed"))
+        world.deps.hash_file = mock.Mock(side_effect=AssertionError("unsafe binary must not be read"))
+        document, browser = self._browser_result(world, "a" * 64)
+        self.assertIn("BROWSER_BINARY_UNSAFE", document["reason_codes"])
+        self.assertNotIn("BROWSER_BINARY_HASH_MISMATCH", document["reason_codes"])
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "not_checked")
+
+    def test_missing_binary_is_not_reported_as_a_hash_problem(self):
+        world = World(self)
+        world.env["OMES_BROWSER_WORKER_BROWSER_BIN"] = os.path.join(world.tmp, "absent")
+        world.deps.hash_file = mock.Mock(side_effect=AssertionError("nothing to hash"))
+        document, browser = self._browser_result(world, "a" * 64)
+        self.assertIn("BROWSER_BINARY_MISSING", document["reason_codes"])
+        self.assertNotIn("BROWSER_BINARY_HASH_UNREADABLE", document["reason_codes"])
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "not_checked")
+
+    def test_playwright_cache_executable_is_hashed_but_never_executed(self):
+        world = World(self)
+        del world.env["OMES_BROWSER_WORKER_BROWSER_BIN"]
+        world.deps.browser_version = mock.Mock(side_effect=AssertionError("the bundled browser must never be executed"))
+        exe = os.path.join(world.home, ".cache", "ms-playwright", "chromium-1194", "chrome-linux", "chrome")
+        os.makedirs(os.path.dirname(exe))
+        pathlib.Path(os.path.dirname(os.path.dirname(exe)), "INSTALLATION_COMPLETE").write_text("", encoding="utf-8")
+        pathlib.Path(exe).write_text("#!/bin/sh\n# synthetic\n", encoding="utf-8")
+        os.chmod(exe, 0o755)
+        world.env["OMES_BROWSER_WORKER_BROWSER_PIN"] = "playwright-chromium-1194"
+        document, browser = self._browser_result(world, self._digest(exe))
+        self.assertEqual(browser["detail"]["browser_source"], "playwright_cache")
+        self.assertEqual(browser["detail"]["browser_sha256_pin"], "match")
+        self.assertEqual(document["state"], "ready")
+
+    def test_default_hash_file_refuses_non_regular_files_and_oversize(self):
+        world = World(self)
+        self.assertEqual(bw.default_hash_file(world.browser), self._digest(world.browser))
+        with self.assertRaises(OSError):
+            bw.default_hash_file(world.tmp)  # a directory
+        link = os.path.join(world.tmp, "link")
+        os.symlink(world.browser, link)
+        with self.assertRaises(OSError):
+            bw.default_hash_file(link)  # a final symlink is not followed
+        with mock.patch.object(bw, "HASH_MAX_BYTES", 4):
+            with self.assertRaises(OSError):
+                bw.default_hash_file(world.browser)
+
+    def test_flag_reaches_the_cli_and_json_output_is_unchanged_in_shape(self):
+        world = World(self)
+        code, out, _err = self._run(world, "--json", "--browser-sha256", self._digest(world.browser))
+        self.assertEqual(code, bw.EXIT_READY)
+        self.assertEqual(schema_errors(json.loads(out)), [])
+        code, out, _err = self._run(world, "--format", "human", "--browser-sha256", "b" * 64)
+        self.assertEqual(code, bw.EXIT_NOT_READY)
+        self.assertIn("BROWSER_BINARY_HASH_MISMATCH", out)
+        self.assertIn("browser_sha256_pin=mismatch", out)
 
 
 class TestRunContract(unittest.TestCase):
