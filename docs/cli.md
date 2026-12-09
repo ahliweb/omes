@@ -368,7 +368,7 @@ built-in commands.
 `omes health acp [--json] [--profile-home <path>]` /
 `omes health budget [--json] [--profile-home <path>]` /
 `omes health resources [--json] [--previous <snapshot.json>]` /
-`omes health browser-worker [--json] [--worker-id <id>] [--capability-profile <deterministic|ai_assisted>] [--model <id>]`
+`omes health browser-worker [--json] [--worker-id <id>] [--capability-profile <deterministic|ai_assisted>] [--model <id>] [--browser-sha256 <64 hex>]`
 
 `omes health` (or `omes health agent`) and `omes health gateway` run the
 layered host/runtime/gateway/provider/channel readiness model for the
@@ -1022,7 +1022,7 @@ last recorded verification is not re-hashed unless `--force` is also given. See
 Exit codes: 0 clean, 7 findings.
 
 `omes health browser-worker [--json] [--worker-id <id>] [--capability-profile <deterministic|ai_assisted>]
-[--model <id>]` (issue [#298](https://github.com/ahliweb/omes/issues/298), via
+[--model <id>] [--browser-sha256 <64 hex>]` (issue [#298](https://github.com/ahliweb/omes/issues/298), via
 [`lib/omes/py/health/browser_worker.py`](../lib/omes/py/health/browser_worker.py)) prints read-only,
 metadata-only host-readiness evidence for an **optional, separately installed browser worker**:
 exactly the document defined by
@@ -1030,7 +1030,7 @@ exactly the document defined by
 (`state` is one of `ready`, `degraded`, `blocked`, `unsupported`, `unknown`, with stable
 `reason_codes`, a browser version label and a UTC `observed_at`). It reuses the #71 Ollama probe, the
 #80 exposure audit's listener table and the #216 destination classifier, never launches a browser,
-and never reads a cookie, profile or heartbeat content. When it runs **as root** it refuses to execute a browser binary that is not root-owned or is group/world-writable: the result is `blocked` with `BROWSER_BINARY_UNSAFE` (engine and version `unknown`) and `<browser> --version` is not run; the same applies to a binary whose immediate parent directory is not root-owned or is group/world-writable (`BROWSER_BINARY_DIR_UNSAFE`); non-root runs are unaffected. **Per-job isolation evidence is Not
+and never reads a cookie, profile or heartbeat content. When it runs **as root** it refuses to execute a browser binary that is not root-owned or is group/world-writable: the result is `blocked` with `BROWSER_BINARY_UNSAFE` (engine and version `unknown`) and `<browser> --version` is not run; the same applies to a binary whose immediate parent directory is not root-owned or is group/world-writable (`BROWSER_BINARY_DIR_UNSAFE`); non-root runs are unaffected. The optional `--browser-sha256 <64 hex>` pin (flag only, no environment variable) declares the expected SHA-256 of the resolved browser executable; the binary is hashed in-process only when the pin is given (otherwise it is not read and nothing changes). A different digest is `blocked` with `BROWSER_BINARY_HASH_MISMATCH`, an unhashable pinned binary is `unknown` with `BROWSER_BINARY_HASH_UNREADABLE`, and a pin that is not exactly 64 hexadecimal characters is a usage error (exit 2, nothing on stdout); the digest itself appears only in the human (non `--json`) output, never in the JSON document. Example: `omes health browser-worker --browser-sha256 "$(sha256sum /opt/browser/chrome | cut -d' ' -f1)"`. **Per-job isolation evidence is Not
 implemented yet (tracked in #298, depends on #276), so the state is never `ready` on a real
 host today.** The tenant, server and worker ids come from `OMES_JOBS_TENANT_ID`, `OMES_JOBS_SERVER_ID`
 and `OMES_BROWSER_WORKER_ID` (or `--worker-id`) and are never invented. **Exit codes:** 0 `ready`; 7

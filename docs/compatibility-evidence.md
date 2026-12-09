@@ -32,6 +32,7 @@
 | `python3` | The interpreter running OMES's own Python tooling | in-process `sys.version` |
 | `node` | Node.js version (Hermes gateway service PATH dependency) | `node --version` |
 | `browser` | Chromium/Google Chrome version (browser automation) | `chromium \| chromium-browser \| google-chrome --version` |
+| `playwright_chromium` | Playwright-cache Chromium revision (`playwright-chromium-<revision>`, the Hermes-bundled browser); `null` with a reason when absent (issue #298) | Directory name and `INSTALLATION_COMPLETE` marker under `PLAYWRIGHT_BROWSERS_PATH` (default `$HOME/.cache/ms-playwright`); never executed |
 | `ffmpeg` | ffmpeg version (first line of the version banner) | `ffmpeg -version` |
 | `docker` | Docker **client** version only | `docker --version` (never `docker version`/the daemon socket) |
 | `ollama` | Ollama version, if installed | `ollama --version` |
