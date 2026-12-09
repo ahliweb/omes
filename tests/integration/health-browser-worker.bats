@@ -258,6 +258,31 @@ tcp   LISTEN 0      128    0.0.0.0:11434         0.0.0.0:*     users:(("ollama",
   [[ "$(json_field "$output" 'd["reason_codes"]')" == *"BROWSER_PIN_MISMATCH"* ]]
 }
 
+@test "--browser-sha256 equal to the resolved binary's digest adds no hash reason code" {
+  local bin digest
+  bin="$(readlink -f "$OMES_BROWSER_WORKER_BROWSER_BIN")"
+  digest="$(sha256sum "$bin" | cut -d' ' -f1)"
+  omes_run_stdout_only "$OMES_BIN" health browser-worker --json --browser-sha256 "$digest"
+  assert_contract "$output"
+  [[ "$(json_field "$output" 'd["reason_codes"]')" != *"BROWSER_BINARY_HASH"* ]]
+}
+
+@test "--browser-sha256 that differs from the resolved binary is blocked (BROWSER_BINARY_HASH_MISMATCH)" {
+  omes_run_stdout_only "$OMES_BIN" health browser-worker --json --browser-sha256 "$(printf 'a%.0s' $(seq 64))"
+  [ "$status" -eq 7 ]
+  assert_contract "$output"
+  [ "$(json_field "$output" 'd["state"]')" = "blocked" ]
+  [[ "$(json_field "$output" 'd["reason_codes"]')" == *"BROWSER_BINARY_HASH_MISMATCH"* ]]
+}
+
+@test "a malformed --browser-sha256 is a usage error (exit 2, nothing on stdout)" {
+  omes_run_stdout_only "$OMES_BIN" health browser-worker --json --browser-sha256 not-a-digest
+  [ "$status" -eq 2 ]
+  [ -z "$output" ]
+  omes_run_stdout_only "$OMES_BIN" health browser-worker --json --browser-sha256
+  [ "$status" -eq 2 ]
+}
+
 @test "the Hermes-bundled Playwright Chromium is found read-only in the Playwright cache" {
   unset OMES_BROWSER_WORKER_BROWSER_BIN
   mkdir -p "${PLAYWRIGHT_BROWSERS_PATH}/chromium-1194/chrome-linux"

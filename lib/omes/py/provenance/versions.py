@@ -47,6 +47,8 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
+import re
 import shutil
 import subprocess  # nosec B404 - only fixed, read-only, argv-safe, timeout-bounded commands below
 import sys
@@ -200,6 +202,85 @@ def collect_browser() -> dict:
     return _fact(None, "chromium|google-chrome", "--version", reason="no supported browser binary found on PATH")
 
 
+# Playwright browser cache (where Hermes' installer places its bundled
+# Chromium). Discovery is by directory name, the INSTALLATION_COMPLETE marker
+# and an executable's presence only: nothing here ever executes a browser.
+# lib/omes/py/health/browser_worker.py reuses find_playwright_chromium() so the
+# two commands cannot disagree about which revision is installed.
+_PLAYWRIGHT_DIR_RE = re.compile(r"^(chromium|chromium_headless_shell)-([0-9]{1,9})$")
+_PLAYWRIGHT_EXECUTABLES = ("chrome", "headless_shell", "chrome-headless-shell")
+
+
+def _playwright_executable(root: str, depth: int = 2) -> Optional[str]:
+    """Path of the first executable regular file named like a Playwright
+    Chromium binary within `depth` levels of `root` (no symlink following),
+    else None."""
+    try:
+        with os.scandir(root) as it:
+            children = sorted(it, key=lambda e: e.name)
+    except OSError:
+        return None
+    for child in children:
+        try:
+            if child.is_file(follow_symlinks=False) and child.name in _PLAYWRIGHT_EXECUTABLES and os.access(child.path, os.X_OK):
+                return child.path
+            if depth > 1 and child.is_dir(follow_symlinks=False):
+                found = _playwright_executable(child.path, depth - 1)
+                if found:
+                    return found
+        except OSError:
+            continue
+    return None
+
+
+def find_playwright_chromium(browsers_path: Optional[str], home: Optional[str]) -> Optional[dict]:
+    """The highest complete Chromium revision in the Playwright cache, as
+    {"revision": int, "label": str, "executable": str}, or None. `browsers_path`
+    is PLAYWRIGHT_BROWSERS_PATH ("0" means inside node_modules, which is not
+    searched); when unset the default is `<home>/.cache/ms-playwright`."""
+    base = browsers_path
+    if base == "0":
+        return None
+    if not base:
+        if not home:
+            return None
+        base = os.path.join(home, ".cache", "ms-playwright")
+    try:
+        entries = list(os.scandir(base))
+    except OSError:
+        return None
+    best = None
+    for entry in entries:
+        m = _PLAYWRIGHT_DIR_RE.match(entry.name)
+        if not m or entry.is_symlink() or not entry.is_dir(follow_symlinks=False):
+            continue
+        if not os.path.isfile(os.path.join(entry.path, "INSTALLATION_COMPLETE")):
+            continue
+        executable = _playwright_executable(entry.path)
+        if not executable:
+            continue
+        revision = int(m.group(2))
+        rank = (revision, 1 if m.group(1) == "chromium" else 0)
+        if best is None or rank > best[0]:
+            best = (rank, revision, executable)
+    if best is None:
+        return None
+    return {"revision": best[1], "label": f"playwright-chromium-{best[1]}", "executable": best[2]}
+
+
+def collect_playwright_chromium() -> dict:
+    """Metadata-only: the Playwright-cache Chromium revision label. Never
+    executes the browser and never reads inside Hermes' own install tree."""
+    method = "playwright cache directory name + INSTALLATION_COMPLETE marker (never executed)"
+    found = find_playwright_chromium(
+        (os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or "").strip() or None,
+        (os.environ.get("HOME") or "").strip() or None,
+    )
+    if not found:
+        return _fact(None, "playwright cache", method, reason="no complete Playwright Chromium install found in the Playwright browser cache")
+    return _fact(found["label"], "playwright cache", method)
+
+
 def collect_ffmpeg() -> dict:
     return _binary_version("ffmpeg", ["-version"], "ffmpeg -version")
 
@@ -299,6 +380,7 @@ def collect(input_data: dict) -> dict:
         "python3": collect_python3(),
         "node": collect_node(),
         "browser": collect_browser(),
+        "playwright_chromium": collect_playwright_chromium(),
         "ffmpeg": collect_ffmpeg(),
         "docker": collect_docker_client(),
         "ollama": collect_ollama(),

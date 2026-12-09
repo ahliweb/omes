@@ -156,7 +156,8 @@ Targets:
             Per-job isolation evidence is Not implemented yet (tracked in
             #298, depends on #276), so the state is never 'ready' today.
             Options: --json  --worker-id <id>  --capability-profile
-            <deterministic|ai_assisted>  --model <id>
+            <deterministic|ai_assisted>  --model <id>  --browser-sha256 <64 hex>
+            (optional pin; the binary is hashed only when a pin is given).
             See docs/browser-worker-readiness.md.
 
 Environment (see docs/configuration.md, docs/ollama.md, docs/hermes-integration.md):
@@ -1409,6 +1410,7 @@ _health_browser_worker_facts_json() {
 
 # _health_run_browser_worker [--json] [--worker-id <id>]
 #   [--capability-profile <deterministic|ai_assisted>] [--model <id>]
+#   [--browser-sha256 <64 hex>]
 _health_run_browser_worker() {
   local -a py_args=()
   local want_json=0
@@ -1433,6 +1435,11 @@ _health_run_browser_worker() {
       --model)
         [[ $# -ge 2 ]] || omes_die "$OMES_EX_USAGE" "health browser-worker: --model requires a value"
         py_args+=(--model "$2")
+        shift 2
+        ;;
+      --browser-sha256)
+        [[ $# -ge 2 ]] || omes_die "$OMES_EX_USAGE" "health browser-worker: --browser-sha256 requires a value"
+        py_args+=(--browser-sha256 "$2")
         shift 2
         ;;
       -h | --help)
