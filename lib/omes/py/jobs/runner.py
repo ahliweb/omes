@@ -16,10 +16,11 @@ import signal
 import subprocess
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from . import audit, correlation, identity, store
+from . import audit, correlation, decisions, identity, store
 
 DEFAULT_TIMEOUT_SECONDS = 120
 
@@ -368,6 +369,45 @@ def _fail(
     return record
 
 
+def _utcnow() -> datetime:
+    """The clock of the run-time policy re-check (a seam for tests)."""
+    return datetime.now(timezone.utc)
+
+
+def _refuse_policy(
+    record: dict[str, Any], root: Path | None, from_state: str, recheck: dict[str, Any]
+) -> dict[str, Any]:
+    """Terminal path of the run-time policy re-check (issue #358): the job did
+    NOT run (no executor identity, no `run_started`, no attempt counted, no
+    command spawned). It ends `failed` with a non-retryable `policy_denied` or
+    `policy_unavailable` error that names only the closed reason code, because
+    the stored decisions cannot change on a retry. The state machine's table is
+    untouched: this is the one controlled exit from `queued`, `approved` and a
+    retryable `failed` that happens before any execution."""
+    code = "policy_denied" if recheck["decision"] == "deny" else "policy_unavailable"
+    reason = recheck["winning_reason_code"]
+    summary = {**decisions.audit_detail(recheck), "evaluated_at": recheck.get("evaluated_at")}
+    record["error"] = {
+        "code": code,
+        "message": f"policy re-check at run time: decision {recheck['decision']} ({reason}); the job did not run",
+        "retryable": False,
+    }
+    record["evidence"]["policy_recheck"] = summary
+    store.record_history(record, "failed", "system", note="policy re-check refused the run")
+    store.save_job(record, root)
+    audit.append(
+        root,
+        actor="system",
+        job_id=record["job_id"],
+        event="failed",
+        from_state=from_state,
+        to_state="failed",
+        detail={"error": record["error"], "policy": summary},
+        ids=correlation.audit_fields(record),
+    )
+    return record
+
+
 def run(record: dict[str, Any], actor: str, root: Path | None = None) -> dict[str, Any]:
     """Executes `record` (which must be `approved`, or `failed` with a
     retryable error and remaining attempts - see docs/jobs.md's retry
@@ -402,25 +442,45 @@ def run(record: dict[str, Any], actor: str, root: Path | None = None) -> dict[st
 
 def _run(record: dict[str, Any], actor: str, root: Path | None, *, cancel_support: bool) -> dict[str, Any]:
     state = record["state"]
+    # Gate 1: the state and approval rules, unchanged. Nothing is mutated yet.
     if state == "failed":
         error = record.get("error") or {}
         if not error.get("retryable"):
             raise store.InvalidTransitionError(state, "running")
         if record["attempts"] >= record.get("max_attempts", store.DEFAULT_MAX_ATTEMPTS):
             raise store.JobsError(f"job {record['job_id']} has exhausted max_attempts")
-        store.apply_transition(record, "running", actor, note="retry")
     elif state == "queued":
         if not store.can_auto_approve(record["operation"]):
             raise store.ApprovalRequiredError(
                 f"operation {record['operation']!r} requires `omes job approve` before it can run"
             )
+    elif state != "approved":
+        raise store.InvalidTransitionError(state, "running")
+
+    # Gate 2 (issue #358): re-check the stored policy decisions with the
+    # current clock. None means nothing to re-check (no external decision and
+    # no extra required authority), which leaves the behaviour unchanged.
+    recheck = decisions.recheck(record.get("policy"), now=_utcnow())
+    if recheck is not None:
+        if recheck["decision"] in ("deny", "unavailable"):
+            return _refuse_policy(record, root, state, recheck)
+        if recheck["decision"] == "approval_required" and state == "queued":
+            # An external authority requires an approval that OMES has not
+            # recorded; the auto-approval rule must not run past it. The
+            # operator's `omes job approve` is the (existing) approval step.
+            raise store.ApprovalRequiredError(
+                f"operation {record['operation']!r} has an external approval requirement; "
+                "run `omes job approve` before it can run"
+            )
+
+    if state == "failed":
+        store.apply_transition(record, "running", actor, note="retry")
+    elif state == "queued":
         store.apply_transition(record, "approved", actor="system", note="auto-approved (policy)")
         audit.append(root, actor="system", job_id=record["job_id"], event="approved", from_state="queued", to_state="approved", detail={"auto": True}, ids=correlation.audit_fields(record))
         store.apply_transition(record, "running", actor, note="run started")
-    elif state == "approved":
-        store.apply_transition(record, "running", actor, note="run started")
     else:
-        raise store.InvalidTransitionError(state, "running")
+        store.apply_transition(record, "running", actor, note="run started")
 
     # Executor identity (issue #271): lets `omes job reconcile` prove this
     # record is orphaned if this process dies before reaching a terminal state.

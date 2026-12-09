@@ -1467,7 +1467,10 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   `contracts/control-center/v1/deployment.request.schema.json` (rejecting,
   among other things, any free-form `command` field or unlisted
   `operation`) and creates (or, for a repeated `idempotency_key`,
-  replays) a job in `queued`.
+  replays) a job in `queued`. The `deployment.request` schema has no
+  `policy_decisions` field (the optional array of the `operation-request`
+  contract, issue #358), so a file that carries it is rejected as
+  `schema_validation_failed`. Not implemented yet (tracked in #358).
 - `approve` moves a `queued` job to `approved`. Required before `run` for
   a destructive operation (`restore`, `rollback`, `stop`, `configure`)
   unless its operation name is in `OMES_JOBS_AUTO_APPROVE`.
@@ -1476,7 +1479,14 @@ omes job reconcile [--job <job-id>] [--actor <id>] [--json]
   corresponding read-back command and compares desired vs. observed state
   before reporting `succeeded`/`rolled_back`. A non-destructive job in
   `queued` is auto-approved as part of `run` when its operation is in
-  `OMES_JOBS_AUTO_APPROVE`.
+  `OMES_JOBS_AUTO_APPROVE`. Before it runs anything it recomposes the policy
+  decisions stored on the job (issue #358, docs/jobs.md section 4.1) with the
+  current clock: when they no longer allow the run (for example a decision
+  expired since submit) it executes nothing, the job ends `failed` with the
+  non-retryable error code `policy_denied` or `policy_unavailable`, and the
+  command exits 1; when an external authority requires an approval that
+  `omes job approve` has not provided, it exits 1 with an
+  approval-required error. Jobs without external decisions are unchanged.
 - `status`/`list` are read-only.
 - `cancel` moves a `queued`/`approved` job to `cancelled`. On a `running` job (#395) it records the
   cancellation intent, sends SIGTERM only to the recorded executor (pid, boot id and process start

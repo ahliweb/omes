@@ -44,7 +44,9 @@ the deciding authority. This module does not import the egress evaluator; a
 test keeps the schema list in sync with it.
 
 Wired (#358): the OMES job store produces its own decisions and consumes the
-composed result at submit time (jobs/decisions.py, jobs/store.py). Not
+composed result at submit time, including external decisions a request carries
+in its `policy_decisions` array, and recomposes the stored decisions at run time
+(jobs/decisions.py, jobs/store.py, jobs/runner.py). Not
 implemented yet (tracked in #358): AWCMS and Hermes emission and callers in
 the worker or AWCMS flows.
 """

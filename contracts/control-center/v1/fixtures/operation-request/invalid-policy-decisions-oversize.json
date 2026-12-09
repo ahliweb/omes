@@ -1,0 +1,514 @@
+{
+  "tenant_id": "tenant-acme",
+  "correlation_id": "corr-op-0001",
+  "idempotency_key": "idem-op-request-00000001",
+  "actor": {
+    "type": "user",
+    "id": "user-jane"
+  },
+  "operation": "restart",
+  "target": {
+    "server_id": "server-acme-01",
+    "deployment_id": "deployment-acme-hermes-01"
+  },
+  "permission": {
+    "granted": true,
+    "policy_id": "policy-operator-restart",
+    "requires_approval": false
+  },
+  "policy_decisions": [
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000000",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000001",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000002",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000003",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000004",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000005",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000006",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000007",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000008",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000009",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000010",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000011",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000012",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000013",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000014",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000015",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    },
+    {
+      "schema_version": "1.0.0",
+      "decision_id": "awcms-rbac-0000000016",
+      "tenant_id": "tenant-acme",
+      "correlation_id": "corr-op-0001",
+      "actor": {
+        "type": "user",
+        "id": "user-jane"
+      },
+      "resource": {
+        "kind": "deployment",
+        "id": "deployment-acme-hermes-01"
+      },
+      "requested_action": "restart",
+      "deciding_authority": "awcms",
+      "decision": "allow",
+      "policy_id": "policy-operator-restart",
+      "reason_code": "RBAC_GRANTED",
+      "evidence": {
+        "version": "awcms-rbac-1",
+        "observed_at": "2026-12-09T08:00:00Z",
+        "freshness": "live"
+      },
+      "approval_ref": null,
+      "expires_at": "2026-12-09T09:00:00Z",
+      "idempotency_key": "idem-op-request-00000001",
+      "classification": "INTERNAL",
+      "redaction_state": "none_required"
+    }
+  ]
+}

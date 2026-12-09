@@ -437,10 +437,18 @@ def _enforce_policy(
         auto_approvable=can_auto_approve(request["operation"]),
         now=now,
     )
+    # External decisions: those the caller passes in process plus those the
+    # request itself carries in `policy_decisions` (contract
+    # operation-request.schema.json). A malformed carried field is not
+    # evaluated; it fails closed below unless a deny already decided it.
+    carried = decisions.carried_decisions(request)
+    external = list(external_decisions or []) + (carried or [])
     composed = decisions.evaluate(
-        omes, external_decisions, required_authorities=required_authorities, now=now
+        omes, external, required_authorities=required_authorities, now=now
     )
     outcome = composed["decision"]
+    if carried is None and outcome != "deny":
+        raise PolicyUnavailableError(decisions.REASON_POLICY_DECISION_INVALID)
     if outcome == "deny":
         if composed["winning_authority"] == decisions.AUTHORITY:
             by_reason = {d["reason_code"]: d for d in omes if d["decision"] == "deny"}
@@ -454,7 +462,7 @@ def _enforce_policy(
         raise PolicyDeniedError(composed["winning_reason_code"], composed["winning_authority"])
     if outcome == "unavailable":
         raise PolicyUnavailableError(composed["winning_reason_code"])
-    return decisions.evidence_for_record(composed, omes), decisions.audit_detail(composed)
+    return decisions.evidence_for_record(composed, omes, external), decisions.audit_detail(composed)
 
 
 def submit(
@@ -483,7 +491,12 @@ def submit(
     Policy decisions (issue #358): the operation allowlist, tenant scope and
     approval requirement are recorded as policy-decision envelopes
     (`decisions.omes_decisions`) and composed with `external_decisions`
-    (in-process, e.g. a fake provider) by the existing pure composer. A
+    (in-process, e.g. a fake provider) and with the decisions the request
+    carries in its optional `policy_decisions` array by the existing pure
+    composer (an external decision claiming authority `omes`, another
+    tenant, correlation or action, stale or expired evidence or an unknown
+    shape fails closed; `runner.run` re-checks the stored external
+    decisions before executing). A
     composed `deny` raises (the existing TenantNotConfiguredError /
     CrossTenantError for OMES's own tenant decision, ValidationFailedError
     for the allowlist, else PolicyDeniedError); `unavailable` raises
