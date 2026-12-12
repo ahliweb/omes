@@ -30,7 +30,14 @@
 
 > **Where CI runs now (issue [#312](https://github.com/ahliweb/omes/issues/312)).**
 >
-> - **Local CI is the required per-PR check.** Run `scripts/ci-local.sh` (§10) before
+> - **Amended by [ADR-0039](adr/0039-actions-on-standard-runners-as-the-per-pr-check.md)
+>   (issue [#468](https://github.com/ahliweb/omes/issues/468)).** Per the internal
+>   cross-portfolio standard (DL-170), GitHub Actions on standard GitHub-hosted
+>   runners is the per-PR check again: `lint.yml`, `compatibility.yml` and
+>   `keamanan.yml` run on `pull_request` and on `push` to `main`. The bullets below
+>   describe the #312 setup and are superseded where they say manual-only;
+>   `upstream-drift.yml` stays manual.
+> - **Local CI is a pre-push aid and the release-gate evidence source.** Run `scripts/ci-local.sh` (§10) before
 >   pushing and paste its summary table into the pull request description. Exit
 >   code 0 is a pass; 1 (a blocking job failed) and 3 (incomplete: a blocking job was
 >   skipped, for example no Docker or a shallow clone) are not. For installation,
@@ -70,8 +77,9 @@
 
 ### 1.1 `.github/workflows/lint.yml`
 
-Trigger: manual `workflow_dispatch` only (the `pull_request` and `push` triggers
-were removed by issue #312). Dispatching again on the same ref cancels and
+Triggers: `pull_request`, `push` to `main` and manual `workflow_dispatch`
+(restored by issue #468 after issue #312 removed them; no `paths` filter).
+Dispatching again on the same ref cancels and
 replaces the earlier run (`concurrency` with `cancel-in-progress: true`). Every
 job requests only `permissions: contents: read` — no job in this workflow needs
 to write to the repository, comment on pull requests, or write security-events.
@@ -100,8 +108,9 @@ action above).
 
 ### 1.2 `.github/workflows/compatibility.yml`
 
-Trigger: manual `workflow_dispatch` only (the `pull_request`, `push` and weekly
-Monday 03:17 UTC `schedule` triggers were removed by issue #312; the
+Triggers: `pull_request`, `push` to `main` and manual `workflow_dispatch`
+(`pull_request` and `push` restored by issue #468; the weekly
+Monday 03:17 UTC `schedule` trigger stays removed since issue #312; the
 `graphify-real-smoke` job keeps its `if:` guard for `schedule`/`workflow_dispatch`,
 which now can only be satisfied by a manual dispatch). Same
 `concurrency`/`cancel-in-progress` policy as `lint.yml`. `permissions:
@@ -830,11 +839,11 @@ on new `ERROR` findings outside a reviewed baseline. CodeQL is not used in any
 form: not as a workflow, not as code scanning default setup, not as a CLI.
 
 **Exception to #312.** Since [#312](https://github.com/ahliweb/omes/issues/312)
-every workflow is manual-only. On 2026-11-30 the owner chose a light PR workflow
+every workflow was manual-only. On 2026-11-30 the owner chose a light PR workflow
 as a limited exception: `keamanan.yml` runs on `pull_request` and on `push` to
-`main`. Nothing else changes: `lint.yml`, `compatibility.yml` and
-`upstream-drift.yml` stay manual, and `scripts/ci-local.sh` remains the
-per-PR check for them (§1, §10).
+`main`. Since [ADR-0039](adr/0039-actions-on-standard-runners-as-the-per-pr-check.md)
+(issue #468) `lint.yml` and `compatibility.yml` run per PR as well; only
+`upstream-drift.yml` stays manual (§1).
 
 ### 11.1 What the leg does
 

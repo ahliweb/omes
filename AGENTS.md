@@ -133,10 +133,11 @@ git diff --check
 ./scripts/ci-local.sh
 ```
 
-`./scripts/ci-local.sh` is the **required per-PR check**. The GitHub Actions
-workflows in `.github/workflows/` run only on manual `workflow_dispatch` since
-issue #312; they no longer run on pull requests, pushes or a schedule. The runner
-executes every one of those jobs locally with the same commands and blocking rules
+The **per-PR check is GitHub Actions on standard GitHub-hosted runners**
+(`lint.yml`, `compatibility.yml`, `keamanan.yml`; ADR-0039, issue #468, per the
+internal cross-portfolio standard DL-170); only `upstream-drift.yml` stays manual.
+`./scripts/ci-local.sh` is a local pre-push aid and the release-gate evidence
+source, not the merge gate. The runner executes every one of those jobs locally with the same commands and blocking rules
 (see [docs/ci.md](docs/ci.md) §10). Its exit code must be 0: `1` is a failed
 blocking job and `3` is `incomplete` (a blocking job was skipped, for example no
 Docker), which is never a pass. Paste its summary table into the PR description and
@@ -145,7 +146,7 @@ report it as printed, not paraphrased.
 Local results are self-reported and are not enforced by GitHub, and branch
 protection's required status checks are a repository setting that only the
 repository owner changes: never claim that setting was changed, and say so when a
-PR still waits for a check that only a manual dispatch can produce
+PR still waits for a required check name that no workflow produces
 ([docs/ci.md](docs/ci.md) §1).
 
 For installation, package, platform, or rollback changes, also run:

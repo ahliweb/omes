@@ -167,8 +167,9 @@ cleared and a `vX.Y.Z` git tag is created matching the new `VERSION`.
   [CONTRIBUTING.md](../../CONTRIBUTING.md) Section 4 for the exact rules
   enforced (frontmatter, positive-integer `issue`, ADR-0010 `type`, and a
   single-paragraph body). *(Amended by issue #312: the check runs in
-  `scripts/ci-local.sh`, the per-PR check, and in the manually dispatched
-  workflow; the GitHub workflow no longer triggers on every pull request.)*
+  `scripts/ci-local.sh` and in the manually dispatched workflow. Amended
+  again by [ADR-0039](0039-actions-on-standard-runners-as-the-per-pr-check.md)
+  (issue #468): the workflow triggers on every pull request again.)*
 
 <!-- OMES-MERMAID: docs/adr/0010-versioning-and-change-fragments.md -->
 

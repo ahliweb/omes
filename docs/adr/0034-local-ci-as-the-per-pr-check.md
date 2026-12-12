@@ -1,9 +1,10 @@
 # ADR-0034 — Local CI as the Per-PR Check; GitHub Actions Manual-Only
 
-- **Status:** Accepted
+- **Status:** Accepted; decisions 2 and 3 amended by [ADR-0039](0039-actions-on-standard-runners-as-the-per-pr-check.md) (issue #468). The release-gate decision 4 and the local runner stay in force.
 - **Date:** 2026-10-15
 - **Decision maker:** @ahliweb (decision recorded 2026-10-14 in [Issue #312](https://github.com/ahliweb/omes/issues/312))
 - **Related:** ADR-0009 (testing with bats in containers), ADR-0010, ADR-0026 (upstream drift automation), [docs/ci.md](../ci.md) §8, §8.1 and §10, [docs/business/release-gates.md](../business/release-gates.md), [Issue #312](https://github.com/ahliweb/omes/issues/312), [Issue #315](https://github.com/ahliweb/omes/issues/315).
+- **Amended by:** ADR-0039 restores GitHub Actions on standard runners as the per-PR check (Option A of the table below); `scripts/ci-local.sh` becomes a local pre-push aid and the release-gate evidence source.
 - **Supersedes / Amends:** Amends ADR-0009, ADR-0010 and ADR-0026, which assumed CI runs automatically on every pull request, push and weekly schedule. The amendments in those ADRs point here.
 
 ---

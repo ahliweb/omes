@@ -19,12 +19,16 @@ name: Compatibility
 # workflow_dispatch); with the schedule trigger gone it can only run when
 # dispatched by hand.
 
-# Manual-only since issue #312: this workflow no longer runs on pull_request,
-# push or the weekly schedule. The per-PR check is the local runner,
-# scripts/ci-local.sh --profile full (docs/ci.md section 10). Dispatch this
-# workflow by hand when GitHub check runs or a release-gate run are wanted:
-#   gh workflow run compatibility.yml --ref <branch>
+# Per-PR check again since issue #468 (ADR-0039 amends ADR-0034): this workflow
+# runs on pull_request, on push to main and on manual dispatch, on standard
+# GitHub-hosted runners only. There is deliberately no `paths` filter, so the
+# jobs can be required checks. The weekly schedule stays removed (issue #312).
+# scripts/ci-local.sh --profile full stays a local pre-push aid and the source
+# of release-gate evidence (docs/ci.md section 10).
 on:
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
