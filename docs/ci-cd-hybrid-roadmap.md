@@ -2,9 +2,9 @@
 
 ## Metadata
 
-- Version: `v1.0.0`
+- Version: `v1.1.0`
 - Last updated: `2026-12-12`
-- Changeset: `Rencana penguatan CI/CD hybrid.`
+- Changeset: `Integrasi DevSecOps dan batas penggunaan Ansible.`
 - Tipe: `referensi`
 
 Status: usulan implementasi; keputusan pemilik eksplisit tetap berlaku. Pelacak: https://github.com/ahliweb/omes/issues/463.
@@ -24,7 +24,19 @@ Review AGENTS/ADR dan issue; gunakan script kanonik; bukti terikat SHA dan diges
 - [Docker security](https://docs.docker.com/engine/security/)
 - [NIST SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/)
 
+## Ansible dan DevSecOps (validasi 2026-12-12)
+
+Integrasi Ansible opsional melalui typed provider: capabilities/validate/inspect/plan/execute/verify/evidence sesuai kontrak yang disepakati. OMES tetap memiliki lifecycle hostnya sendiri; provider eksternal observe_only untuk resource OMES. Agent tidak menerima shell/extra-vars bebas atau secret; tidak menyetujui operasi sendiri. Uji tanpa provider, deny unauthorized operation, stale plan, duplicate request, rollback dan recovery.
+
+DevSecOps end-to-end: threat model/data classification, review, secret/SAST/SCA dan IaC lint sesuai ekosistem, pin dependency/toolchain, SBOM/provenance/signing sesuai artifact, negative/integration/security test, release gate dan least privilege deployment, monitoring/drift/CVE/incident/rollback. Reuse pipeline kanonik dan kontrol existing; tidak menambah scanner redundan. Jika memakai Ansible, operator memakai reviewed role/inventory dan pinned isolated EE; check mode bukan sandbox, preview credential read-only, approval bound to plan/target/digest, no free-form shell/extra-vars, no secrets from PR. Uji syntax/lint, idempotence dua run dan postcondition. Bukti exact SHA/toolchain/policy/artifact digest, NOT_RUN bukan verified. Tidak ada runtime atau deployment lewat dokumen ini.
+
+Referensi: [Ansible check mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html), [SSDF](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA](https://slsa.dev/).
+
 ## Changelog
+
+### 2026-12-12 - v1.1.0
+
+- Rencana DevSecOps/Ansible dan acceptance criteria.
 
 ### 2026-12-12 - v1.0.0
 
