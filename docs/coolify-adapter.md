@@ -323,16 +323,16 @@ again.
   `build_argv()` fixed operation table (issue #90) does not yet dispatch a
   control-center `deployment.request` whose target resolves to a
   `coolify`-mapped resource into this adapter. Wiring that in is follow-up
-  work once both this chain and the jobs chain are on `main`.
+  work. Both chains are on `main` now, so the wiring is unblocked but not
+  started (`NOT_RUN`).
 - **`spec.backend: coolify` in the agent-deployment manifest.** The
-  manifest/schema work (`contracts/agent/v1/`, `lib/omes/py/agent/`) lives
-  on a separate branch stack (issues #85/#87/#96) that this PR's base does
-  not include. This PR intentionally does not touch `contracts/agent/v1/`
-  or `lib/omes/py/agent/`. Wiring `spec.backend: coolify` (and the
+  agent manifest schema (`contracts/agent/v1/`) and `lib/omes/py/agent/` are
+  now on `main` (issues #85/#87/#96), but they define only the `systemd` and
+  `compose` backends; `spec.backend: coolify` and the
   `spec.coolify{instance,project,environment,resource}` fields from
-  `docs/agent-orchestration-roadmap.md` section 2.3) into that manifest is
-  explicitly left for a follow-up once both branch stacks have landed on
-  `main`.
+  `docs/agent-orchestration-roadmap.md` section 2.3 are still not wired in.
+  This is a follow-up that needs its own atomic issue and a schema change
+  with fixtures; it is not done here.
 - **A live provider implementation.** Only `fake.py` exists. A
   `client.py`-backed `CoolifyProvider` implementation (translating
   `apply`/`status`/`health`/`redeploy`/`rollback` into the endpoint calls
@@ -356,6 +356,7 @@ again.
 ## 8. Related documents
 
 - [Agent orchestration roadmap section 2.3](agent-orchestration-roadmap.md)
+- [CI and agent plan consolidation](ci-agent-plan-consolidation.md) (status register, #463)
 - [Control Center and integrations](control-center-and-integrations.md)
 - [ADR-0011: Control Center and provider boundaries](adr/0011-control-center-and-provider-boundaries.md)
 - [Security baseline](security.md)

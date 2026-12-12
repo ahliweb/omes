@@ -1,20 +1,22 @@
-# OMES Agent Orchestration Roadmap
-
-> Status: the MVP CLI (section 2.1) is implemented on the
-> `feat/87-agent-lifecycle` branch (issue [#87](https://github.com/ahliweb/omes/issues/87)):
-> `omes agent list|check|plan|apply|status|health|restart|logs|rollback`,
-> the JSON manifest schema, and the native systemd backend. The rootless
-> Docker Compose isolation backend (section 2.2) is implemented on
-> `feat/96-compose-backend` (issue [#96](https://github.com/ahliweb/omes/issues/96)):
-> `spec.backend: "compose"`, rootless-Docker preflight, and
-> apply/status/health/restart/rollback/remove. Ubuntu Server 24.04 VM
-> evidence, and a real (non-shimmed) rootless Docker daemon, are not
-> available in the implementation environment for either backend - see
-> [docs/agent-deployment.md](agent-deployment.md) for exactly what is and
-> is not covered. Sections 2.3-2.5 below (Coolify, Nomad/Kubernetes)
-> remain proposed design only, not implemented.
+> Status (audited 2026-12-12 against `main` `89e02e8`; see
+> [docs/ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md)):
+> the MVP CLI (section 2.1) and the rootless Docker Compose isolation
+> backend (section 2.2) are implemented on `main`: `omes agent
+> list|check|plan|apply|status|health|restart|logs|rollback`, the JSON
+> manifest schema (`contracts/agent/v1/`), the native systemd backend
+> (issue [#87](https://github.com/ahliweb/omes/issues/87)), and
+> `spec.backend: "compose"` with its rootless-Docker preflight (issue
+> [#96](https://github.com/ahliweb/omes/issues/96)). Ubuntu Server 24.04 VM
+> evidence and a real (non-shimmed) rootless Docker daemon are `NOT_RUN` for
+> both backends; see [docs/agent-deployment.md](agent-deployment.md) for
+> exactly what is and is not covered. Section 2.3 (Coolify) has contracts and
+> a fake provider only; sections 2.4-2.5 remain proposed design only, not
+> implemented.
 >
 > This document describes the staged deployment boundary for generic and specialist agents beyond the implemented MVP. It does not claim that the backends in sections 2.3-2.5 are implemented on the current branch.
+> Portable CI/CD and agent-driven job requests are tracked separately in
+> [#463](https://github.com/ahliweb/omes/issues/463); the consolidated status
+> register is in [docs/ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md).
 
 OMES will not become a second agent runtime, chat router, memory engine, skill marketplace, or full PaaS. Under [ADR-0017](adr/0017-upstream-first-ownership-and-boundary-enforcement.md) and issue [#171](https://github.com/ahliweb/omes/issues/171), Hermes Agent (baseline `v2026.9.24`) remains the authoritative agent runtime and owns reasoning, messaging, memory, skills, model/provider routing, delegation, approvals, and native service management.
 
