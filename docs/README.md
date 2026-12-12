@@ -69,6 +69,7 @@ Grouped index of every document in this repository. See the top-level
 | [adr/](adr/README.md) | Architecture Decision Records. |
 | [research-and-implementation-plan.md](research-and-implementation-plan.md) | The original research baseline and phased implementation plan. |
 | [agent-orchestration-roadmap.md](agent-orchestration-roadmap.md) | Staged agent deployment roadmap: native systemd MVP, rootless Compose isolation, optional Coolify backend, and evidence-gated Nomad/Kubernetes evaluation. |
+| [ci-cd-hybrid-roadmap.md](ci-cd-hybrid-roadmap.md) | Proposed plan and boundaries for agent orchestration, portable CI/CD evidence and an optional typed Ansible provider (#463); what exists today versus candidate work, nothing implemented. |
 | [control-center-and-integrations.md](control-center-and-integrations.md) | AWCMS-based Control Center boundary, idempotent jobs, billing, Cloudflare, SRS-X, GitHub, DNS, provider reconciliation, and the shipped-versus-deferred delivery status. |
 | [control-center-release-closeout.md](control-center-release-closeout.md) | Evidence record for the Control Center release (epic #195, issue #202): verification gates, ownership-boundary checks, operator flow, recovery guidance, and deferred work. |
 | [control-center-contracts.md](control-center-contracts.md) | Versioned wire contract between an AWCMS-based Control Center, OMES, and Hermes. |
