@@ -45,9 +45,10 @@ architecture and state model."
 | [0031](0031-mission-control-compositional-projection.md) | 3D Mission Control is a derived compositional projection, not an authority | Accepted |
 | [0032](0032-multi-agent-control-patterns-boundary.md) | Multi-agent control patterns adopted without a second agent runtime | Accepted |
 | [0033](0033-browser-data-transfer-ownership-and-playwright-boundary.md) | Delegated AI browser transfer with constrained Playwright and existing AWCMS Control Center | Proposed |
-| [0034](0034-local-ci-as-the-per-pr-check.md) | Local CI as the per-PR check; GitHub Actions manual-only | Accepted |
+| [0034](0034-local-ci-as-the-per-pr-check.md) | Local CI as the per-PR check; GitHub Actions manual-only (amended by 0039) | Accepted |
 | [0036](0036-omes-web-separated-repositories-versioned-integration.md) | OMES and OMES-Web remain separate with versioned integrations and canonical Control Center ownership | Proposed |
 | [0037](0037-security-intelligence-zero-database-access-boundary.md) | Linux security intelligence is opt-in, metadata-only and cannot reach database content | Proposed |
+| [0039](0039-actions-on-standard-runners-as-the-per-pr-check.md) | GitHub Actions on standard runners as the per-PR check | Accepted |
 
 ADRs 0012 and 0013 were authored on 2026-09-19 as part of issue
 [#85](https://github.com/ahliweb/omes/issues/85), "Define an
@@ -133,6 +134,10 @@ ADR 0034 was authored on 2026-10-15 as part of issue
 workflows) and [#315](https://github.com/ahliweb/omes/issues/315) (fail-closed
 release gate). Numbers 0031–0033 were taken by #264 (PR
 [#268](https://github.com/ahliweb/omes/pull/268)), #278 and #307.
+
+ADR 0039 was authored on 2026-12-13 as part of issue
+[#468](https://github.com/ahliweb/omes/issues/468) (internal cross-portfolio
+standard DL-170). Number 0038 is taken by the open ADR pull request #462.
 
 ADR 0037 was authored on 2026-12-08 as part of issue
 [#376](https://github.com/ahliweb/omes/issues/376), under epic

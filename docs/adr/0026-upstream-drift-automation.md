@@ -5,7 +5,7 @@
 - **Decision maker:** @ahliweb
 - **Related:** ADR-0017 (Upstream-first ownership and boundary enforcement), ADR-0020 (Hermes backup and import boundaries), ADR-0025 (Graphify upstream delegation), [docs/architecture.md](../architecture.md), [docs/business/release-gates.md](../business/release-gates.md), [Issue #181](https://github.com/ahliweb/omes/issues/181)
 - **Supersedes / Amends:** Operationalizes ADR-0017's upstream-first precedence (`DELEGATE -> PORT -> ADAPT -> DEFER -> REJECT`) with continuous, automated drift detection and deprecation tracking across upstream projects.
-- **Amended by:** [Issue #312](https://github.com/ahliweb/omes/issues/312) — the `upstream-drift.yml` workflow no longer runs on its weekly schedule; it runs by manual `workflow_dispatch` only (it is the only way to create or update the tracking issue), and `scripts/ci-local.sh --job upstream-drift` provides a local, report-only run. See [docs/ci.md](../ci.md) section 1.3.
+- **Amended by:** [Issue #312](https://github.com/ahliweb/omes/issues/312) — the `upstream-drift.yml` workflow no longer runs on its weekly schedule; it runs by manual `workflow_dispatch` only (it is the only way to create or update the tracking issue), and `scripts/ci-local.sh --job upstream-drift` provides a local, report-only run. See [docs/ci.md](../ci.md) section 1.3. [ADR-0039](0039-actions-on-standard-runners-as-the-per-pr-check.md) (issue #468) leaves this workflow manual-only: it is not a per-PR check, and its `issues: write` token would fail on fork pull requests.
 
 ---
 

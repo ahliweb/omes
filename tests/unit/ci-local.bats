@@ -323,12 +323,14 @@ EOF
   [[ "$output" == *"yamllint: workflow does not run 'scripts/lint.sh yamllint'"* ]]
 }
 
-@test "the workflows are manual-only, except keamanan.yml (issue #312, exception #411)" {
+@test "lint, compatibility and keamanan run per PR; upstream-drift is manual-only (ADR-0039, issue #468)" {
   run python3 - "${OMES_TEST_ROOT}/.github/workflows" <<'EOF'
 import pathlib, re, sys
 seen = 0
-# keamanan.yml is the one workflow that gates PRs automatically (issue #411).
-EXPECTED = {"keamanan.yml": ["pull_request", "push", "workflow_dispatch"]}
+# The per-PR workflows run on standard GitHub-hosted runners (ADR-0039,
+# issue #468); upstream-drift.yml stays manual-only (ADR-0026, issue #312).
+PER_PR = ["pull_request", "push", "workflow_dispatch"]
+EXPECTED = {"keamanan.yml": PER_PR, "lint.yml": PER_PR, "compatibility.yml": PER_PR}
 for wf in sorted(pathlib.Path(sys.argv[1]).glob("*.yml")):
     lines = wf.read_text().splitlines()
     start = next(i for i, l in enumerate(lines) if re.match(r"^on:\s*$", l))

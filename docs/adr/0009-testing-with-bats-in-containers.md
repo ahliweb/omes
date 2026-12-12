@@ -133,8 +133,10 @@ that CI and contributors both use.
   known risk this ADR accepts and expects `tests/vm/` to catch.
 - `.github/workflows/lint.yml` runs ShellCheck + bats on every PR; a
   failing run blocks merge per the brief's working rules. *(Amended by
-  issue #312: the workflow now runs only on manual dispatch and
-  `scripts/ci-local.sh` is the per-PR check; see
+  issue #312: the workflow ran only on manual dispatch and
+  `scripts/ci-local.sh` was the per-PR check. Amended again by
+  [ADR-0039](0039-actions-on-standard-runners-as-the-per-pr-check.md)
+  (issue #468): the workflow runs on every pull request again; see
   [docs/ci.md](../ci.md) sections 1 and 10.)*
 - VM-based testing (`tests/vm/`) remains the authority for real-host
   behavior (actual `apt`, actual `systemctl`, actual hardware for the
