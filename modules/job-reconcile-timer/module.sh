@@ -233,8 +233,8 @@ module_apply() {
     log_info "job-reconcile-timer: unit files already up to date"
   fi
 
-  if ! systemctl --user is-enabled "$JRT_TIMER_UNIT" >/dev/null 2>&1 ||
-    ! systemctl --user is-active "$JRT_TIMER_UNIT" >/dev/null 2>&1; then
+  if ! systemctl --user is-enabled "$JRT_TIMER_UNIT" >/dev/null 2>&1 \
+    || ! systemctl --user is-active "$JRT_TIMER_UNIT" >/dev/null 2>&1; then
     if ! omes_run systemctl --user enable --now "$JRT_TIMER_UNIT"; then
       log_error "job-reconcile-timer: failed to enable/start ${JRT_TIMER_UNIT}"
       return 1
