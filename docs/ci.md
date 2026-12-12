@@ -164,6 +164,12 @@ pinned OpenGrep scan that fails only on new `ERROR` findings outside the reviewe
 baseline. The whole leg, its pins, the baseline policy and the owner action of
 making the check required are in §11.
 
+> Plans for portable CI/CD evidence, agent-requested jobs and optional external
+> providers are not part of this implemented CI. Their status register is
+> [docs/ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md)
+> (issue [#463](https://github.com/ahliweb/omes/issues/463)); every item there is
+> `NOT_RUN` unless it cites evidence.
+
 ## 2. Running the checks locally
 
 `scripts/ci-local.sh` (§10) runs all of the checks below with the right blocking

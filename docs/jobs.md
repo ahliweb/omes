@@ -671,7 +671,11 @@ It does **not** ship, and issue #90 does not require it to ship:
   against a target deployment — these remain `not_implemented` until a
   concrete deployment target abstraction exists (tracked by the
   agent-deployment work, issue #87, and any future OMES issue that adds
-  them, not by #90).
+  them, not by #90). Note that `omes agent` (issue #87, implemented) is a
+  separate CLI and is not dispatched through the job operation table;
+  agent-driven job requests and portable CI/CD are tracked in
+  [#463](https://github.com/ahliweb/omes/issues/463) (status register:
+  [docs/ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md)).
 
 Per AGENTS.md §4 and the issue-#90 acceptance criteria: everything listed
 as implemented above is genuinely implemented and tested in this
@@ -680,6 +684,7 @@ explicitly left for `awcms-one` or a future issue, not silently assumed.
 
 ## 11. Related documents
 
+- [docs/ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md) (#463) — which plans for agent-driven jobs, CI and external providers exist, and their verified status.
 - [docs/control-center-contracts.md](control-center-contracts.md) (#89) — the wire contract `omes job submit` validates against.
 - [docs/control-center-threat-model.md](control-center-threat-model.md) (#89) — STRIDE analysis referencing this design throughout its mitigation column.
 - [docs/rollback.md](rollback.md) — the `omes restore` mechanism `rollback`/`restore` operations reuse.

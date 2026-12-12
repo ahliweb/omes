@@ -38,6 +38,7 @@ Grouped index of every document in this repository. See the top-level
 | [disaster-recovery.md](disaster-recovery.md) | Scenario-driven recovery walkthroughs exercised by the integration test suite. |
 | [testing.md](testing.md) | The test pyramid (unit/integration bats, container matrix, VM matrix, manual checklist) and how to run each layer. |
 | [ci.md](ci.md) | The CI jobs (GitHub Actions on manual dispatch only), the local runner `scripts/ci-local.sh` that is the per-PR check, what blocks vs. is advisory, and how to run every check locally. |
+| [ci-agent-plan-consolidation.md](ci-agent-plan-consolidation.md) | Audit and status register reconciling the agent orchestration roadmap, `omes job`, the Coolify adapter and CI docs for #463: what is implemented with evidence, what is `NOT_RUN`, overlaps and resolved contradictions. |
 | [packages.md](packages.md) | `lib/omes/pkg.sh`: package-name mapping, repository validation, the no-PPA-unless-allowlisted policy. |
 
 ## Design & security
