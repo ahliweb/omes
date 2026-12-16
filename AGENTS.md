@@ -70,6 +70,7 @@ The native MVP remains OMES + Hermes + systemd. Rootless Docker Compose, the Con
 - Do not print or store credentials while using GitHub, Cloudflare, SRS-X, Hermes, or any other external service.
 - Do not silently substitute a provider when a capability is unsupported. Use an explicit `manual_intervention`/action-required path.
 - Do not weaken tests, security gates, or branch protection to make a change pass.
+- **Input validation and sanitization (internal cross-portfolio standard, DL-190).** Every piece of untrusted input (forms, JSON, query strings, headers, file names, uploads) MUST be validated at the server-side trust boundary with an allow-list schema that rejects unknown keys; client-side validation is convenience only. Values are stored in their original form and encoded for the output context (HTML, attribute, URL, JavaScript, CSS, log, CSV); SQL MUST be parameterized and OS commands shell-free. `set:html`, `innerHTML`, `dangerouslySetInnerHTML`, and unparameterized raw SQL MUST NOT be used with user input without written justification in the PR. Every new field MUST have negative tests. Full rules and the review checklist: [docs/input-validation-and-sanitization.md](docs/input-validation-and-sanitization.md) (the local copy of that standard).
 
 ## 4. Repository change workflow
 
